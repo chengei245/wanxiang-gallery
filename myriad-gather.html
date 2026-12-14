@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="favicon.png" type="image/png" />
+  <title>3D 无限画廊</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; }
+
+    #gallery-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+
+    #gallery-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .overlay-title {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 10;
+      mix-blend-mode: exclusion;
+    }
+
+    .overlay-title h1 {
+      font-family: 'Georgia', serif;
+      font-size: clamp(40px, 8vw, 96px);
+      font-style: italic;
+      color: #fff;
+      letter-spacing: -2px;
+      text-align: center;
+    }
+
+    .overlay-bottom {
+      position: absolute;
+      bottom: 40px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      z-index: 10;
+      pointer-events: none;
+      font-family: 'Courier New', monospace;
+      text-transform: uppercase;
+    }
+
+    .overlay-bottom p {
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7);
+      letter-spacing: 1px;
+    }
+
+    .overlay-bottom p.sub {
+      opacity: 0.5;
+      margin-top: 4px;
+    }
+
+    .loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0a0a0a;
+      z-index: 100;
+      transition: opacity 0.8s ease;
+    }
+
+    .loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loader-text {
+      color: #555;
+      font-family: monospace;
+      font-size: 13px;
+      margin-top: 20px;
+      letter-spacing: 2px;
+    }
+
+    .loader-bar {
+      width: 200px;
+      height: 2px;
+      background: #222;
+      border-radius: 1px;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .loader-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #4da3ff;
+      transition: width 0.3s ease;
+    }
+
+    /* ===== 选择页 ===== */
+    #select-view {
+      position: fixed;
+      inset: 0;
+      overflow-y: auto;
+      background: #1e1e1e;
+      color: #e5e5e5;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      padding: 40px 20px 120px;
+      z-index: 50;
+    }
+
+    .sv-header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .sv-header h1 {
+      font-family: 'Georgia', serif;
+      font-style: italic;
+      font-size: clamp(32px, 5vw, 56px);
+      color: #fff;
+      letter-spacing: -1px;
+    }
+
+    .sv-sub {
+      margin-top: 8px;
+      font-size: 14px;
+      color: #888;
+      letter-spacing: 1px;
+    }
+
+    .sv-section {
+      max-width: 1100px;
+      margin: 0 auto 32px;
+    }
+
+    .sv-section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #bbb;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .sv-hint {
+      font-size: 11px;
+      color: #666;
+      text-transform: none;
+      font-weight: 400;
+    }
+
+    .sv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+
+    .sv-grid-empty {
+      display: block;
+      min-height: 80px;
+      border: 1px dashed #3a3a3a;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sv-empty {
+      color: #555;
+      font-size: 13px;
+    }
+
+    .sv-card {
+      position: relative;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      border: 2px solid transparent;
+      background: #252525;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+
+    .sv-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .sv-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .sv-card.selected {
+      border-color: #4da3ff;
+    }
+
+    .sv-card-check {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #4da3ff;
+      color: #fff;
+      font-size: 14px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+    }
+
+    .sv-card.selected .sv-card-check {
+      display: flex;
+    }
+
+    .sv-card-remove {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.7);
+      color: #fff;
+      font-size: 14px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+
+    .sv-card-remove:hover {
+      background: #e53935;
+    }
+
+    .sv-upload {
+      display: block;
+      border: 2px dashed #3a3a3a;
+      border-radius: 8px;
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .sv-upload:hover {
+      border-color: #4da3ff;
+      background: #252525;
+    }
+
+    .sv-upload-text {
+      color: #888;
+      font-size: 13px;
+      letter-spacing: 1px;
+    }
+
+    .sv-link-btn {
+      background: transparent;
+      border: none;
+      color: #4da3ff;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .sv-link-btn:disabled {
+      color: #555;
+      cursor: not-allowed;
+    }
+
+    .sv-link-btn:not(:disabled):hover {
+      background: rgba(77, 163, 255, 0.1);
+    }
+
+    .sv-footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 16px 20px;
+      background: rgba(30, 30, 30, 0.95);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid #3a3a3a;
+      text-align: center;
+      z-index: 60;
+    }
+
+    .sv-start {
+      padding: 12px 48px;
+      background: #4da3ff;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .sv-start:not(:disabled):hover {
+      background: #6bb5ff;
+    }
+
+    .sv-start:not(:disabled):active {
+      transform: scale(0.98);
+    }
+
+    .sv-start:disabled {
+      background: #3a3a3a;
+      color: #666;
+      cursor: not-allowed;
+    }
+
+    .overlay-top-left {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      z-index: 10;
+    }
+
+    @media (max-width: 600px) {
+      #select-view { padding: 24px 14px 120px; }
+      .sv-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ===== 选择页 ===== -->
+  <div id="select-view">
+    <header class="sv-header">
+      <h1>Myriad Gather</h1>
+      <p class="sv-sub">选择你想要在画廊中播放的图片</p>
+    </header>
+
+    <section class="sv-section">
+      <div class="sv-section-title">
+        <span>从图库选择</span>
+        <button id="clear-btn" class="sv-link-btn" disabled>清空已选</button>
+      </div>
+      <div id="preset-grid" class="sv-grid"></div>
+    </section>
+
+    <section class="sv-section">
+      <div class="sv-section-title">
+        <span>或上传本地图片</span>
+      </div>
+      <label class="sv-upload">
+        <input id="file-input" type="file" accept="image/*" multiple hidden>
+        <span class="sv-upload-text">点击选择图片（支持多选）</span>
+      </label>
+    </section>
+
+    <section class="sv-section">
+      <div class="sv-section-title">
+        <span>已选 <span id="count-num">0</span> 张</span>
+        <span class="sv-hint">建议 5-50 张</span>
+      </div>
+      <div id="selected-grid" class="sv-grid sv-grid-empty">
+        <div class="sv-empty">尚未选择任何图片</div>
+      </div>
+    </section>
+
+    <footer class="sv-footer">
+      <button id="start-btn" class="sv-start" disabled>开始播放</button>
+    </footer>
+  </div>
+
+  <!-- ===== 画廊页 ===== -->
+  <div id="gallery-container" hidden>
+    <canvas id="gallery-canvas"></canvas>
+
+    <div class="overlay-title">
+      <h1>Myriad Gather</h1>
+    </div>
+
+    <div class="overlay-top-left">
+      <button id="back-btn" class="sv-link-btn">← 返回选择</button>
+    </div>
+
+    <div class="overlay-bottom">
+      <p>使用鼠标滚轮、方向键或触摸滑动来浏览</p>
+      <p class="sub">3 秒无操作后自动播放</p>
+    </div>
+  </div>
+
+  <div class="loader hidden" id="loader">
+    <div style="color: #4da3ff; font-family: serif; font-style: italic; font-size: 24px;">正在加载画廊</div>
+    <div class="loader-bar"><div class="loader-bar-fill" id="loader-fill"></div></div>
+    <div class="loader-text" id="loader-text">正在准备纹理...</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./assets/vendor/three.module.js"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ===== 配置 =====
+    const PRESET_IMAGES = [
+      'https://images.unsplash.com/photo-1741332966416-414d8a5b8887?w=600&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1754769440490-2eb64d715775?q=80&w=1113&auto=format&fit=crop',
+      'https://images.unsplash.com/photo-1758640920659-0bb864175983?w=600&auto=format&fit=crop&q=60',
+      'https://plus.unsplash.com/premium_photo-1758367454070-731d3cc11774?w=600&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1746023841657-e5cd7cc90d2c?w=600&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1741715661559-6149723ea89a?w=600&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1725878746053-407492aa4034?w=600&auto=format&fit=crop&q=60',
+      'https://images.unsplash.com/photo-1752588975168-d2d7965a6d64?w=600&auto=format&fit=crop&q=60',
+    ];
+
+    const SPEED = 1.2;
+    const VISIBLE_COUNT = 12;
+    const DEPTH_RANGE = 50;
+    const MAX_H_OFFSET = 8;
+    const MAX_V_OFFSET = 8;
+
+    const FADE_IN = { start: 0.05, end: 0.25 };
+    const FADE_OUT = { start: 0.4, end: 0.43 };
+    const BLUR_IN = { start: 0.0, end: 0.1 };
+    const BLUR_OUT = { start: 0.4, end: 0.43 };
+    const MAX_BLUR = 8.0;
+
+    // ===== 布料材质 Shader =====
+    const vertexShader = `
+      uniform float scrollForce;
+      uniform float time;
+      uniform float isHovered;
+      varying vec2 vUv;
+
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+
+        float curveIntensity = scrollForce * 0.3;
+        float distanceFromCenter = length(pos.xy);
+        float curve = distanceFromCenter * distanceFromCenter * curveIntensity;
+
+        float ripple1 = sin(pos.x * 2.0 + scrollForce * 3.0) * 0.02;
+        float ripple2 = sin(pos.y * 2.5 + scrollForce * 2.0) * 0.015;
+        float clothEffect = (ripple1 + ripple2) * abs(curveIntensity) * 2.0;
+
+        float flagWave = 0.0;
+        if (isHovered > 0.5) {
+          float wavePhase = pos.x * 3.0 + time * 8.0;
+          float waveAmplitude = sin(wavePhase) * 0.1;
+          float dampening = smoothstep(-0.5, 0.5, pos.x);
+          flagWave = waveAmplitude * dampening;
+          float secondaryWave = sin(pos.x * 5.0 + time * 12.0) * 0.03 * dampening;
+          flagWave += secondaryWave;
+        }
+
+        pos.z -= (curve + clothEffect + flagWave);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `;
+
+    const fragmentShader = `
+      uniform sampler2D map;
+      uniform float opacity;
+      uniform float blurAmount;
+      uniform float scrollForce;
+      varying vec2 vUv;
+
+      void main() {
+        vec4 color = texture2D(map, vUv);
+
+        if (blurAmount > 0.0) {
+          vec2 texelSize = 1.0 / vec2(textureSize(map, 0));
+          vec4 blurred = vec4(0.0);
+          float total = 0.0;
+          for (float x = -2.0; x <= 2.0; x += 1.0) {
+            for (float y = -2.0; y <= 2.0; y += 1.0) {
+              vec2 offset = vec2(x, y) * texelSize * blurAmount;
+              float weight = 1.0 / (1.0 + length(vec2(x, y)));
+              blurred += texture2D(map, vUv + offset) * weight;
+              total += weight;
+            }
+          }
+          color = blurred / total;
+        }
+
+        float curveHighlight = abs(scrollForce) * 0.05;
+        color.rgb += vec3(curveHighlight * 0.1);
+        gl_FragColor = vec4(color.rgb, color.a * opacity);
+      }
+    `;
+
+    function createClothMaterial() {
+      return new THREE.ShaderMaterial({
+        transparent: true,
+        uniforms: {
+          map: { value: null },
+          opacity: { value: 1.0 },
+          blurAmount: { value: 0.0 },
+          scrollForce: { value: 0.0 },
+          time: { value: 0.0 },
+          isHovered: { value: 0.0 },
+        },
+        vertexShader,
+        fragmentShader,
+      });
+    }
+
+    // ===== 选择页 DOM =====
+    const selectView = document.getElementById('select-view');
+    const galleryContainer = document.getElementById('gallery-container');
+    const presetGrid = document.getElementById('preset-grid');
+    const selectedGrid = document.getElementById('selected-grid');
+    const fileInput = document.getElementById('file-input');
+    const startBtn = document.getElementById('start-btn');
+    const clearBtn = document.getElementById('clear-btn');
+    const backBtn = document.getElementById('back-btn');
+    const countNum = document.getElementById('count-num');
+
+    // 已选图片：id -> { id, src, isBlob }
+    const selected = new Map();
+    let idCounter = 0;
+    let galleryInstance = null;
+
+    function renderPresetGrid() {
+      presetGrid.innerHTML = '';
+      PRESET_IMAGES.forEach((src) => {
+        const id = 'preset:' + src;
+        const card = document.createElement('div');
+        card.className = 'sv-card' + (selected.has(id) ? ' selected' : '');
+        card.dataset.id = id;
+        card.innerHTML = `<img src="${src}" loading="lazy" alt=""><div class="sv-card-check">✓</div>`;
+        card.addEventListener('click', () => toggleSelect(id, src, false));
+        presetGrid.appendChild(card);
+      });
+    }
+
+    function toggleSelect(id, src, isBlob) {
+      if (selected.has(id)) {
+        if (isBlob) URL.revokeObjectURL(src);
+        selected.delete(id);
+      } else {
+        selected.set(id, { id, src, isBlob });
+      }
+      updateSelectedUI();
+    }
+
+    function updateSelectedUI() {
+      // 同步预设网格选中态
+      presetGrid.querySelectorAll('.sv-card').forEach((card) => {
+        card.classList.toggle('selected', selected.has(card.dataset.id));
+      });
+      // 重建已选墙
+      selectedGrid.innerHTML = '';
+      if (selected.size === 0) {
+        selectedGrid.classList.add('sv-grid-empty');
+        selectedGrid.innerHTML = '<div class="sv-empty">尚未选择任何图片</div>';
+      } else {
+        selectedGrid.classList.remove('sv-grid-empty');
+        selected.forEach((item) => {
+          const card = document.createElement('div');
+          card.className = 'sv-card';
+          card.innerHTML = `<img src="${item.src}" alt=""><button class="sv-card-remove" title="移除">×</button>`;
+          card.querySelector('.sv-card-remove').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (item.isBlob) URL.revokeObjectURL(item.src);
+            selected.delete(item.id);
+            updateSelectedUI();
+          });
+          selectedGrid.appendChild(card);
+        });
+      }
+      countNum.textContent = selected.size;
+      startBtn.disabled = selected.size === 0;
+      clearBtn.disabled = selected.size === 0;
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      files.forEach((file) => {
+        if (!file.type.startsWith('image/')) return;
+        const url = URL.createObjectURL(file);
+        const id = 'local:' + idCounter++;
+        selected.set(id, { id, src: url, isBlob: true });
+      });
+      fileInput.value = '';
+      updateSelectedUI();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      selected.forEach((item) => { if (item.isBlob) URL.revokeObjectURL(item.src); });
+      selected.clear();
+      updateSelectedUI();
+    });
+
+    startBtn.addEventListener('click', async () => {
+      if (selected.size === 0) return;
+      const images = Array.from(selected.values()).map((i) => i.src);
+      selectView.hidden = true;
+      galleryContainer.hidden = false;
+      galleryInstance = await startGallery(images);
+    });
+
+    backBtn.addEventListener('click', () => {
+      if (galleryInstance) {
+        galleryInstance.dispose();
+        galleryInstance = null;
+      }
+      galleryContainer.hidden = true;
+      selectView.hidden = false;
+      // 滚动回选择页顶部
+      selectView.scrollTop = 0;
+    });
+
+    renderPresetGrid();
+    updateSelectedUI();
+
+    // ===== Check if media was passed from index.html =====
+    const batchMediaStr = localStorage.getItem('_batchPlayMedia');
+    if (batchMediaStr) {
+      try {
+        const batchMedia = JSON.parse(batchMediaStr);
+        localStorage.removeItem('_batchPlayMedia'); // Clear after reading
+
+        if (batchMedia && batchMedia.length > 0) {
+          // Add all passed media to selected
+          batchMedia.forEach((item) => {
+            const id = 'batch:' + item.id + ':' + item.src;
+            selected.set(id, { id, src: item.src, isBlob: false });
+          });
+          updateSelectedUI();
+
+          // Auto-start gallery
+          setTimeout(async () => {
+            const images = Array.from(selected.values()).map((i) => i.src);
+            selectView.hidden = true;
+            galleryContainer.hidden = false;
+            galleryInstance = await startGallery(images);
+          }, 300);
+        }
+      } catch(e) {
+        console.error('Failed to parse batch media:', e);
+      }
+    }
+
+    // ===== 画廊主逻辑 =====
+    async function startGallery(images) {
+      const canvas = document.getElementById('gallery-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 0, 0);
+
+      // ===== 加载纹理 =====
+      const loader = new THREE.TextureLoader();
+      loader.setCrossOrigin('anonymous');
+      const loaderFill = document.getElementById('loader-fill');
+      const loaderText = document.getElementById('loader-text');
+      const loaderEl = document.getElementById('loader');
+      loaderEl.classList.remove('hidden');
+      loaderFill.style.width = '0%';
+      loaderText.textContent = '正在准备纹理...';
+      let loadedCount = 0;
+
+      const textures = await Promise.all(
+        images.map((src) => new Promise((resolve) => {
+          loader.load(src, (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            loadedCount++;
+            const pct = (loadedCount / images.length) * 100;
+            loaderFill.style.width = pct + '%';
+            loaderText.textContent = `已加载 ${loadedCount}/${images.length} 张纹理...`;
+            resolve(tex);
+          }, undefined, () => {
+            loadedCount++;
+            resolve(null);
+          });
+        }))
+      );
+
+      setTimeout(() => { loaderEl.classList.add('hidden'); }, 500);
+
+      // ===== 空间位置分布 =====
+      const spatialPositions = [];
+      for (let i = 0; i < VISIBLE_COUNT; i++) {
+        const hAngle = (i * 2.618) % (Math.PI * 2);
+        const vAngle = (i * 1.618 + Math.PI / 3) % (Math.PI * 2);
+        const hRadius = (i % 3) * 1.2;
+        const vRadius = ((i + 1) % 4) * 0.8;
+        const x = (Math.sin(hAngle) * hRadius * MAX_H_OFFSET) / 3;
+        const y = (Math.cos(vAngle) * vRadius * MAX_V_OFFSET) / 4;
+        spatialPositions.push({ x, y });
+      }
+
+      // ===== 创建平面 =====
+      const totalImages = images.length;
+      const materials = [];
+      const meshes = [];
+      const planesData = [];
+
+      for (let i = 0; i < VISIBLE_COUNT; i++) {
+        const mat = createClothMaterial();
+        materials.push(mat);
+
+        const tex = textures[i % totalImages];
+        if (tex) mat.uniforms.map.value = tex;
+
+        const aspect = tex && tex.image ? tex.image.width / tex.image.height : 1;
+        const scaleX = aspect > 1 ? 2 * aspect : 2;
+        const scaleY = aspect > 1 ? 2 : 2 / aspect;
+
+        const geo = new THREE.PlaneGeometry(1, 1, 32, 32);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.scale.set(scaleX, scaleY, 1);
+        scene.add(mesh);
+        meshes.push(mesh);
+
+        planesData.push({
+          z: ((DEPTH_RANGE / VISIBLE_COUNT) * i) % DEPTH_RANGE,
+          imageIndex: i % totalImages,
+          x: spatialPositions[i].x,
+          y: spatialPositions[i].y,
+          scaleX,
+          scaleY,
+        });
+      }
+
+      // ===== 滚动控制 =====
+      let scrollVelocity = 0;
+      let autoPlay = true;
+      let lastInteraction = Date.now();
+
+      const wheelHandler = (e) => {
+        e.preventDefault();
+        scrollVelocity += e.deltaY * 0.01 * SPEED;
+        autoPlay = false;
+        lastInteraction = Date.now();
+      };
+      canvas.addEventListener('wheel', wheelHandler, { passive: false });
+
+      const keyHandler = (e) => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+          scrollVelocity -= 2 * SPEED;
+          autoPlay = false;
+          lastInteraction = Date.now();
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+          scrollVelocity += 2 * SPEED;
+          autoPlay = false;
+          lastInteraction = Date.now();
+        }
+      };
+      document.addEventListener('keydown', keyHandler);
+
+      // 触摸支持
+      let touchY = 0;
+      const touchStartHandler = (e) => {
+        touchY = e.touches[0].clientY;
+        autoPlay = false;
+        lastInteraction = Date.now();
+      };
+      const touchMoveHandler = (e) => {
+        e.preventDefault();
+        const deltaY = touchY - e.touches[0].clientY;
+        touchY = e.touches[0].clientY;
+        scrollVelocity += deltaY * 0.02 * SPEED;
+      };
+      canvas.addEventListener('touchstart', touchStartHandler);
+      canvas.addEventListener('touchmove', touchMoveHandler, { passive: false });
+
+      // 自动播放恢复
+      const autoPlayTimer = setInterval(() => {
+        if (Date.now() - lastInteraction > 3000) autoPlay = true;
+      }, 1000);
+
+      // ===== 鼠标悬停检测 =====
+      const raycaster = new THREE.Raycaster();
+      const mouse = new THREE.Vector2();
+      let hoveredIndex = -1;
+
+      const mouseMoveHandler = (e) => {
+        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      };
+      canvas.addEventListener('mousemove', mouseMoveHandler);
+
+      // ===== 渲染循环 =====
+      const clock = new THREE.Clock();
+      let animating = true;
+
+      function animate() {
+        if (!animating) return;
+        requestAnimationFrame(animate);
+        const delta = clock.getDelta();
+        const time = clock.getElapsedTime();
+
+        if (autoPlay) scrollVelocity += 0.3 * delta;
+        scrollVelocity *= 0.95;
+
+        materials.forEach((mat) => {
+          mat.uniforms.time.value = time;
+          mat.uniforms.scrollForce.value = scrollVelocity;
+        });
+
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(meshes);
+        const newHovered = intersects.length > 0 ? meshes.indexOf(intersects[0].object) : -1;
+        if (newHovered !== hoveredIndex) {
+          if (hoveredIndex >= 0) materials[hoveredIndex].uniforms.isHovered.value = 0.0;
+          if (newHovered >= 0) materials[newHovered].uniforms.isHovered.value = 1.0;
+          hoveredIndex = newHovered;
+        }
+
+        const totalRange = DEPTH_RANGE;
+        const halfRange = totalRange / 2;
+        // 修复：原 VISIBLE_COUNT % totalImages || totalImages 在 totalImages 为 12 整数倍时
+        // 会导致索引不变、画面不换图。改为步进 1，保证任意数量下都能遍历所有图。
+        const imageAdvance = 1;
+
+        planesData.forEach((plane, i) => {
+          let newZ = plane.z + scrollVelocity * delta * 10;
+          let wrapsForward = 0;
+          let wrapsBackward = 0;
+
+          if (newZ >= totalRange) {
+            wrapsForward = Math.floor(newZ / totalRange);
+            newZ -= totalRange * wrapsForward;
+          } else if (newZ < 0) {
+            wrapsBackward = Math.ceil(-newZ / totalRange);
+            newZ += totalRange * wrapsBackward;
+          }
+
+          if (wrapsForward > 0 && totalImages > 0) {
+            plane.imageIndex = (plane.imageIndex + wrapsForward * imageAdvance) % totalImages;
+            const tex = textures[plane.imageIndex];
+            if (tex) {
+              materials[i].uniforms.map.value = tex;
+              const aspect = tex.image ? tex.image.width / tex.image.height : 1;
+              plane.scaleX = aspect > 1 ? 2 * aspect : 2;
+              plane.scaleY = aspect > 1 ? 2 : 2 / aspect;
+              meshes[i].scale.set(plane.scaleX, plane.scaleY, 1);
+            }
+          }
+
+          if (wrapsBackward > 0 && totalImages > 0) {
+            const step = plane.imageIndex - wrapsBackward * imageAdvance;
+            plane.imageIndex = ((step % totalImages) + totalImages) % totalImages;
+            const tex = textures[plane.imageIndex];
+            if (tex) {
+              materials[i].uniforms.map.value = tex;
+              const aspect = tex.image ? tex.image.width / tex.image.height : 1;
+              plane.scaleX = aspect > 1 ? 2 * aspect : 2;
+              plane.scaleY = aspect > 1 ? 2 : 2 / aspect;
+              meshes[i].scale.set(plane.scaleX, plane.scaleY, 1);
+            }
+          }
+
+          plane.z = ((newZ % totalRange) + totalRange) % totalRange;
+          const worldZ = plane.z - halfRange;
+          meshes[i].position.set(plane.x, plane.y, worldZ);
+
+          // 透明度
+          const normPos = plane.z / totalRange;
+          let opacity = 1;
+          if (normPos >= FADE_IN.start && normPos <= FADE_IN.end) {
+            opacity = (normPos - FADE_IN.start) / (FADE_IN.end - FADE_IN.start);
+          } else if (normPos < FADE_IN.start) {
+            opacity = 0;
+          } else if (normPos >= FADE_OUT.start && normPos <= FADE_OUT.end) {
+            opacity = 1 - (normPos - FADE_OUT.start) / (FADE_OUT.end - FADE_OUT.start);
+          } else if (normPos > FADE_OUT.end) {
+            opacity = 0;
+          }
+          opacity = Math.max(0, Math.min(1, opacity));
+
+          // 模糊
+          let blur = 0;
+          if (normPos >= BLUR_IN.start && normPos <= BLUR_IN.end) {
+            blur = MAX_BLUR * (1 - (normPos - BLUR_IN.start) / (BLUR_IN.end - BLUR_IN.start));
+          } else if (normPos < BLUR_IN.start) {
+            blur = MAX_BLUR;
+          } else if (normPos >= BLUR_OUT.start && normPos <= BLUR_OUT.end) {
+            blur = MAX_BLUR * ((normPos - BLUR_OUT.start) / (BLUR_OUT.end - BLUR_OUT.start));
+          } else if (normPos > BLUR_OUT.end) {
+            blur = MAX_BLUR;
+          }
+          blur = Math.max(0, Math.min(MAX_BLUR, blur));
+
+          materials[i].uniforms.opacity.value = opacity;
+          materials[i].uniforms.blurAmount.value = blur;
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+
+      // ===== 窗口大小适配 =====
+      const resizeHandler = () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      };
+      window.addEventListener('resize', resizeHandler);
+
+      // 返回清理函数，供"返回选择"按钮释放资源
+      return {
+        dispose() {
+          animating = false;
+          clearInterval(autoPlayTimer);
+          canvas.removeEventListener('wheel', wheelHandler);
+          document.removeEventListener('keydown', keyHandler);
+          canvas.removeEventListener('touchstart', touchStartHandler);
+          canvas.removeEventListener('touchmove', touchMoveHandler);
+          canvas.removeEventListener('mousemove', mouseMoveHandler);
+          window.removeEventListener('resize', resizeHandler);
+          textures.forEach((tex) => tex && tex.dispose());
+          materials.forEach((mat) => mat.dispose());
+          meshes.forEach((mesh) => mesh.geometry.dispose());
+          renderer.dispose();
+        }
+      };
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,3718 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>碎影 · Photo Tear</title>
+  <style>
+    :root {
+      --bg-base: #0b0b0d;
+      --bg-surface: rgba(28, 28, 32, 0.72);
+      --bg-surface-strong: rgba(24, 24, 28, 0.86);
+      --bg-control: rgba(255, 255, 255, 0.08);
+      --bg-control-hover: rgba(255, 255, 255, 0.14);
+      --bg-control-active: rgba(255, 255, 255, 0.22);
+      --border-glass: rgba(255, 255, 255, 0.13);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --text-primary: #f5f5f7;
+      --text-secondary: rgba(235, 235, 245, 0.62);
+      --text-muted: rgba(235, 235, 245, 0.42);
+      --accent: #0a84ff;
+      --accent-soft: rgba(10, 132, 255, 0.18);
+      --gold: #f5d899;
+      --shadow-glass: 0 18px 48px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      --seg-bg: rgba(255, 255, 255, 0.08);
+      --seg-pill: rgba(255, 255, 255, 0.18);
+      --board-stroke: rgba(255, 255, 255, 0.14);
+      --board-fill: rgba(255, 255, 255, 0.025);
+    }
+
+    html[data-theme="light"] {
+      --bg-base: #f2f2f7;
+      --bg-surface: rgba(255, 255, 255, 0.76);
+      --bg-surface-strong: rgba(255, 255, 255, 0.9);
+      --bg-control: rgba(0, 0, 0, 0.055);
+      --bg-control-hover: rgba(0, 0, 0, 0.095);
+      --bg-control-active: rgba(0, 0, 0, 0.14);
+      --border-glass: rgba(0, 0, 0, 0.09);
+      --border-subtle: rgba(0, 0, 0, 0.06);
+      --text-primary: #1d1d1f;
+      --text-secondary: rgba(29, 29, 31, 0.64);
+      --text-muted: rgba(29, 29, 31, 0.42);
+      --accent: #0071e3;
+      --accent-soft: rgba(0, 113, 227, 0.12);
+      --gold: #b88428;
+      --shadow-glass: 0 14px 36px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --seg-bg: rgba(0, 0, 0, 0.06);
+      --seg-pill: #ffffff;
+      --board-stroke: rgba(0, 0, 0, 0.12);
+      --board-fill: rgba(0, 0, 0, 0.025);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", "Inter", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
+    }
+
+    /* Full-bleed interactive canvas */
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #stage.dragging {
+      cursor: grabbing;
+    }
+
+    /* Ambient glow layer behind canvas content (rendered via CSS + canvas color sampling) */
+    #ambient-glow {
+      position: fixed;
+      inset: -15%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.55;
+      filter: blur(90px);
+      transition: background 1.2s ease, opacity 0.6s ease;
+      background: radial-gradient(circle at 32% 35%, rgba(212, 152, 92, 0.22), transparent 52%),
+                  radial-gradient(circle at 68% 65%, rgba(64, 134, 168, 0.2), transparent 55%);
+    }
+
+    html[data-theme="light"] #ambient-glow {
+      opacity: 0.32;
+    }
+
+    #stage {
+      z-index: 1;
+    }
+
+    /* Apple Liquid Glass Floating Surfaces */
+    .glass-pill {
+      background: var(--bg-surface);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid var(--border-glass);
+      box-shadow: var(--shadow-glass);
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color 0.3s ease;
+    }
+
+    .ui-dimmed {
+      opacity: 0.38 !important;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      max-width: calc(100vw - 24px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px 0 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #f7e4b6 0%, #c99c57 100%);
+      display: grid;
+      place-items: center;
+      color: #161411;
+      box-shadow: 0 2px 8px rgba(201, 156, 87, 0.35);
+      flex-shrink: 0;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: var(--border-glass);
+      flex-shrink: 0;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 8px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .hud-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-secondary);
+    }
+
+    .hud-item strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .progress-ring {
+      width: 16px;
+      height: 16px;
+      transform: rotate(-90deg);
+      flex-shrink: 0;
+    }
+
+    .progress-ring-bg {
+      fill: none;
+      stroke: var(--bg-control-active);
+      stroke-width: 2.5;
+    }
+
+    .progress-ring-fill {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .icon-btn, .pill-btn {
+      appearance: none;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 999px;
+      transition: background-color 0.2s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, box-shadow 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      color: var(--text-secondary);
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-control-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active, .pill-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .pill-btn {
+      height: 32px;
+      padding: 0 13px;
+      font-size: 12.5px;
+      font-weight: 500;
+      background: var(--bg-control);
+    }
+
+    .pill-btn:hover {
+      background: var(--bg-control-hover);
+    }
+
+    .pill-btn.primary {
+      background: var(--text-primary);
+      color: var(--bg-base);
+      font-weight: 600;
+    }
+
+    .pill-btn.primary:hover {
+      opacity: 0.9;
+    }
+
+    .pill-btn.accent {
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .pill-btn.accent:hover {
+      filter: brightness(1.08);
+    }
+
+    /* Bottom Dock */
+    .bottom-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      max-width: calc(100vw - 24px);
+    }
+
+    .dock-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateX(-50%) translateY(20px) scale(0.96) !important;
+    }
+
+    /* Segmented Control (Apple Style) */
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      background: var(--seg-bg);
+      padding: 3px;
+      border-radius: 999px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: var(--seg-pill);
+      color: var(--text-primary);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+    }
+
+    /* Size Slider */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 6px;
+    }
+
+    .slider-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      min-width: 68px;
+    }
+
+    .slider-label strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    input[type="range"].apple-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 112px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--bg-control-active);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].apple-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].apple-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Preset size chips */
+    .size-presets {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .preset-chip {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .preset-chip:hover {
+      background: var(--bg-control);
+      color: var(--text-primary);
+    }
+
+    .preset-chip.active {
+      background: var(--bg-control-active);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Sample Picker Popover */
+    .sample-popover {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px) scale(0.96);
+      z-index: 30;
+      padding: 12px;
+      border-radius: 22px;
+      width: 310px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .sample-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .popover-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin: 0 0 10px 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sample-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .sample-card {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      background: #1a1a1d;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    }
+
+    .sample-card:hover {
+      transform: scale(1.03);
+    }
+
+    .sample-card.active {
+      border-color: var(--accent);
+    }
+
+    .sample-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .sample-card span {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 14px 8px 6px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #ffffff;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.72), transparent);
+      text-align: left;
+    }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 25;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+      max-width: calc(100vw - 32px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Drag & Drop Fullscreen Overlay */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(11, 11, 13, 0.65);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .drop-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drop-box {
+      padding: 40px 56px;
+      border-radius: 32px;
+      border: 1.5px dashed rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.06);
+      text-align: center;
+      color: #ffffff;
+      transform: scale(0.95);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .drop-overlay.active .drop-box {
+      transform: scale(1);
+    }
+
+    .drop-box h3 {
+      margin: 14px 0 6px;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .drop-box p {
+      margin: 0;
+      font-size: 13.5px;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    /* Settlement Modal Card (Apple Vision/Photos Sheet) */
+    .settlement-sheet {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(36px) scale(0.95);
+      z-index: 35;
+      width: min(460px, calc(100vw - 28px));
+      padding: 20px 22px 18px;
+      border-radius: 28px;
+      background: var(--bg-surface-strong);
+      backdrop-filter: blur(36px) saturate(200%);
+      -webkit-backdrop-filter: blur(36px) saturate(200%);
+      border: 1px solid var(--border-glass);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease, transform 0.58s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .settlement-sheet.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .settlement-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .settlement-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .grade-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      background: linear-gradient(145deg, #fff3d1 0%, #e4b96c 60%, #b88435 100%);
+      color: #1c160c;
+      box-shadow: 0 6px 20px rgba(228, 185, 108, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+      flex-shrink: 0;
+    }
+
+    .settlement-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .settlement-subtitle {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .stat-tile {
+      background: var(--bg-control);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 16px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .stat-label {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .settlement-actions {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .settlement-actions .pill-btn {
+      height: 38px;
+      border-radius: 14px;
+      font-size: 13px;
+    }
+
+    /* Floating Admire Mode Pill (when user hides settlement card to admire intact photo) */
+    .admire-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      z-index: 34;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .admire-bar.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Mobile / narrow panel responsiveness */
+    @media (max-width: 720px) {
+      .brand-text, .size-presets {
+        display: none;
+      }
+      .top-bar {
+        gap: 4px;
+        padding: 5px 6px;
+      }
+      .hud-group {
+        gap: 8px;
+        padding: 0 4px;
+        font-size: 12px;
+      }
+      .hud-moves {
+        display: none;
+      }
+      .bottom-dock {
+        gap: 6px;
+        padding: 6px 8px;
+        bottom: 12px;
+      }
+      input[type="range"].apple-slider {
+        width: 78px;
+      }
+      .slider-label {
+        min-width: 54px;
+      }
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .settlement-actions {
+        grid-template-columns: 1fr 1fr;
+      }
+      .settlement-actions .btn-download {
+        grid-column: span 2;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .brand {
+        display: none;
+      }
+      .brand-divider {
+        display: none;
+      }
+      .pill-btn span.btn-text-sm-hide {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="ambient-glow"></div>
+  <canvas id="stage"></canvas>
+
+  <!-- Hidden File Input -->
+  <input id="file-input" type="file" accept="image/*" style="display:none" />
+
+  <!-- Top Floating Glass Bar -->
+  <header id="top-bar" class="top-bar glass-pill">
+    <div class="brand">
+      <div class="brand-dot" aria-hidden="true">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 5l6-2 4 3 6-1v14l-6 2-4-3-6 1z"/>
+          <path d="M10 3l1 5-2 4 2 4-1 4"/>
+        </svg>
+      </div>
+      <span class="brand-text">碎影</span>
+    </div>
+    <div class="divider-v brand-divider"></div>
+
+    <div class="hud-group">
+      <div class="hud-item" title="拼合进度">
+        <svg class="progress-ring" viewBox="0 0 20 20">
+          <circle class="progress-ring-bg" cx="10" cy="10" r="7.5"></circle>
+          <circle id="progress-arc" class="progress-ring-fill" cx="10" cy="10" r="7.5" stroke-dasharray="47.12" stroke-dashoffset="47.12"></circle>
+        </svg>
+        <strong id="hud-progress">0/12</strong>
+      </div>
+      <div class="hud-item" title="用时">
+        <span id="hud-time">00:00</span>
+      </div>
+      <div class="hud-item hud-moves" title="操作步数">
+        <span id="hud-moves">0 步</span>
+      </div>
+    </div>
+
+    <div class="divider-v"></div>
+
+    <div class="btn-group">
+      <button id="btn-upload" class="pill-btn primary" type="button" title="上传你的照片（或拖拽/Ctrl+V）">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span class="btn-text-sm-hide">上传照片</span>
+      </button>
+
+      <button id="btn-samples" class="icon-btn" type="button" title="示例照片库">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="4"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <path d="M21 15l-5-5L5 21"/>
+        </svg>
+      </button>
+
+      <button id="btn-ghost" class="icon-btn active" type="button" title="开关原图底纹参考">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+
+      <button id="btn-tidy" class="icon-btn" type="button" title="整理散落碎片">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="14" y="14" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+      </button>
+
+      <button id="btn-rotate-mode" class="icon-btn" type="button" title="旋转难度开关（开启后需按R或右键/轻点旋转）">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <polyline points="21 3 21 9 15 9"/>
+        </svg>
+      </button>
+
+      <button id="btn-sound" class="icon-btn active" type="button" title="开关拟真音效">
+        <svg id="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <svg id="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <line x1="23" y1="9" x2="17" y2="15"/>
+          <line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+      </button>
+
+      <button id="btn-theme" class="icon-btn" type="button" title="切换深色/浅色工作室">
+        <svg id="icon-theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        <svg id="icon-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Sample Photos Popover -->
+  <div id="sample-popover" class="sample-popover glass-pill" role="dialog" aria-label="示例照片">
+    <div class="popover-title">
+      <span>内置示例照片</span>
+      <span style="font-weight:400;opacity:0.7">也可随时拖入本地图片</span>
+    </div>
+    <div class="sample-grid">
+      <button class="sample-card active" type="button" data-sample="coast">
+        <img id="thumb-coast" alt="地中海日落海岸" />
+        <span>地中海海岸</span>
+      </button>
+      <button class="sample-card" type="button" data-sample="kyoto">
+        <img id="thumb-kyoto" alt="雨后京都暮色小巷" />
+        <span>雨后京都巷</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast glass-pill" role="status" aria-live="polite"></div>
+
+  <!-- Bottom Floating Control Dock -->
+  <footer id="bottom-dock" class="bottom-dock glass-pill">
+    <div class="segmented" role="tablist" aria-label="撕裂方式">
+      <button id="mode-bsp" class="seg-btn active" type="button" data-mode="bsp">手撕斜裂</button>
+      <button id="mode-voronoi" class="seg-btn" type="button" data-mode="voronoi">多边形碎裂</button>
+    </div>
+
+    <div class="divider-v"></div>
+
+    <div class="size-presets" aria-label="碎块大小预设">
+      <button class="preset-chip" type="button" data-count="6">大块</button>
+      <button class="preset-chip active" type="button" data-count="12">中块</button>
+      <button class="preset-chip" type="button" data-count="22">小块</button>
+      <button class="preset-chip" type="button" data-count="34">细碎</button>
+    </div>
+
+    <div class="slider-wrap">
+      <input id="piece-slider" class="apple-slider" type="range" min="4" max="42" step="1" value="12" aria-label="碎块数量" />
+      <span class="slider-label"><strong id="piece-count-label">12</strong> 碎块</span>
+    </div>
+
+    <button id="btn-retear" class="pill-btn accent" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"/>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      <span>重新撕碎</span>
+    </button>
+  </footer>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay">
+    <div class="drop-box">
+      <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="4"/>
+        <circle cx="8.5" cy="8.5" r="1.5"/>
+        <path d="M21 15l-5-5L5 21"/>
+      </svg>
+      <h3>松手导入照片</h3>
+      <p>将立即生成不规则手撕裂痕并开始拼图</p>
+    </div>
+  </div>
+
+  <!-- Completion Settlement Card -->
+  <section id="settlement-sheet" class="settlement-sheet" aria-label="拼图结算">
+    <div class="settlement-header">
+      <div class="settlement-title-wrap">
+        <div id="settle-grade" class="grade-badge">S</div>
+        <div>
+          <h2 id="settle-title" class="settlement-title">照片完美复原</h2>
+          <p id="settle-subtitle" class="settlement-subtitle">所有不规则裂痕已无缝弥合</p>
+        </div>
+      </div>
+      <button id="btn-hide-sheet" class="icon-btn" type="button" title="隐藏面板欣赏原图">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-tile">
+        <div id="stat-time" class="stat-value">00:00</div>
+        <div class="stat-label">复原用时</div>
+      </div>
+      <div class="stat-tile">
+        <div id="stat-pieces" class="stat-value">12</div>
+        <div class="stat-label">碎块数量</div>
+      </div>
+      <div class="stat-tile">
+        <div id="stat-moves" class="stat-value">0</div>
+        <div class="stat-label">移动步数</div>
+      </div>
+      <div class="stat-tile">
+        <div id="stat-efficiency" class="stat-value">100%</div>
+        <div class="stat-label">拼合精准</div>
+      </div>
+    </div>
+
+    <div class="settlement-actions">
+      <button id="btn-download" class="pill-btn primary btn-download" type="button">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>保存修复照片</span>
+      </button>
+      <button id="btn-replay" class="pill-btn" type="button">再撕一次</button>
+      <button id="btn-new-photo" class="pill-btn" type="button">换张照片</button>
+    </div>
+  </section>
+
+  <!-- Floating Admire Pill (after hiding settlement sheet) -->
+  <div id="admire-bar" class="admire-bar glass-pill">
+    <button id="btn-show-sheet" class="pill-btn" type="button">查看结算</button>
+    <button id="btn-admire-download" class="pill-btn primary" type="button">保存照片</button>
+    <button id="btn-admire-replay" class="pill-btn accent" type="button">再撕一次</button>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // ==================== Sample Assets ====================
+    const SAMPLE_IMAGES = {
+      coast: {
+        name: '地中海海岸',
+        src: "./assets/puzzle/sample_coast.jpg"
+      },
+      kyoto: {
+        name: '雨后京都巷',
+        src: "./assets/puzzle/sample_kyoto.jpg"
+      }
+    };
+
+    // ==================== Web Audio Synthesizer ====================
+    class PaperAudio {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+      init() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+      playTear() {
+        const ctx = this.init();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const dur = 0.28;
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const t = i / bufSize;
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.08 * white) / 1.08;
+          const crackle = Math.random() > 0.96 ? (Math.random() * 2 - 1) * 1.4 : 0;
+          const env = Math.sin(Math.pow(t, 0.6) * Math.PI);
+          data[i] = (white * 0.45 + last * 0.55 + crackle) * env * 0.48;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(2400, now);
+        filter.frequency.exponentialRampToValueAtTime(680, now + dur);
+        filter.Q.value = 1.4;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.32, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter).connect(gain).connect(ctx.destination);
+        src.start(now);
+      }
+      playPickup() {
+        const ctx = this.init();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const dur = 0.055;
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          const env = Math.sin((i / bufSize) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.22;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 1800;
+        const gain = ctx.createGain();
+        gain.gain.value = 0.09;
+        src.connect(hp).connect(gain).connect(ctx.destination);
+        src.start(now);
+      }
+      playSnap(progressRatio = 0.5) {
+        const ctx = this.init();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Soft tactile paper tap
+        const osc1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(340, now);
+        osc1.frequency.exponentialRampToValueAtTime(140, now + 0.055);
+        g1.gain.setValueAtTime(0.14, now);
+        g1.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc1.connect(g1).connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.065);
+
+        // Delicate crystalline harmonic chime rising subtly with progress
+        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        const freq = scale[Math.min(scale.length - 1, Math.floor(progressRatio * scale.length))];
+        const osc2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq, now);
+        g2.gain.setValueAtTime(0.001, now);
+        g2.gain.linearRampToValueAtTime(0.085, now + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+        osc2.connect(g2).connect(ctx.destination);
+        osc2.start(now);
+        osc2.stop(now + 0.36);
+      }
+      playRotate() {
+        const ctx = this.init();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
+        g.gain.setValueAtTime(0.07, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+        osc.connect(g).connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.03);
+      }
+      playCompletionShimmer() {
+        const ctx = this.init();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        // Stage 1: Ethereal luminous crack-shimmer arpeggio (0.0s -> 1.8s)
+        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98];
+        notes.forEach((freq, idx) => {
+          const t = now + idx * 0.13;
+          const osc = ctx.createOscillator();
+          const oscOver = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          oscOver.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+          oscOver.frequency.setValueAtTime(freq * 2, t);
+          const gOver = ctx.createGain();
+          gOver.gain.value = 0.12;
+
+          g.gain.setValueAtTime(0.0005, t);
+          g.gain.linearRampToValueAtTime(0.068, t + 0.045);
+          g.gain.exponentialRampToValueAtTime(0.0005, t + 1.85);
+
+          osc.connect(g);
+          oscOver.connect(gOver).connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          oscOver.start(t);
+          osc.stop(t + 1.9);
+          oscOver.stop(t + 1.9);
+        });
+
+        // Stage 2: Silky spatial rotation whoosh + harmonic swell (2.2s -> 3.65s)
+        const spinStart = now + 2.2;
+        const spinDur = 1.45;
+        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * spinDur), ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) {
+          const env = Math.sin((i / data.length) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * 0.35;
+        }
+        const whooshSrc = ctx.createBufferSource();
+        whooshSrc.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(520, spinStart);
+        bp.frequency.exponentialRampToValueAtTime(2400, spinStart + spinDur * 0.55);
+        bp.frequency.exponentialRampToValueAtTime(900, spinStart + spinDur);
+        bp.Q.value = 1.8;
+        const wg = ctx.createGain();
+        wg.gain.setValueAtTime(0.0008, spinStart);
+        wg.gain.linearRampToValueAtTime(0.055, spinStart + spinDur * 0.45);
+        wg.gain.exponentialRampToValueAtTime(0.0005, spinStart + spinDur);
+        whooshSrc.connect(bp).connect(wg).connect(ctx.destination);
+        whooshSrc.start(spinStart);
+
+        // Stage 3: Final crystalline reveal flash chord on 360-degree landing (3.70s)
+        const landTime = now + 3.7;
+        const resolveChord = [523.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+        resolveChord.forEach((freq, idx) => {
+          const t = landTime + idx * 0.025;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.0005, t);
+          g.gain.linearRampToValueAtTime(idx < 3 ? 0.058 : 0.036, t + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0005, t + 1.8);
+          osc.connect(g).connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 1.85);
+        });
+      }
+    }
+
+    const audio = new PaperAudio();
+
+    // ==================== Geometry Utilities ====================
+    const EPS = 0.75;
+
+    function polyArea(pts) {
+      let a = 0;
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        a += p.x * q.y - q.x * p.y;
+      }
+      return Math.abs(a) * 0.5;
+    }
+
+    function polyPerimeter(pts) {
+      let p = 0;
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        p += Math.hypot(b.x - a.x, b.y - a.y);
+      }
+      return p;
+    }
+
+    function polyCentroid(pts) {
+      let cx = 0, cy = 0, area2 = 0;
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        const cross = p.x * q.y - q.x * p.y;
+        area2 += cross;
+        cx += (p.x + q.x) * cross;
+        cy += (p.y + q.y) * cross;
+      }
+      if (Math.abs(area2) < 1e-6) {
+        let sx = 0, sy = 0;
+        for (const p of pts) { sx += p.x; sy += p.y; }
+        return { x: sx / pts.length, y: sy / pts.length };
+      }
+      return { x: cx / (3 * area2), y: cy / (3 * area2) };
+    }
+
+    function ensureCCW(pts) {
+      let s = 0;
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        s += (q.x - p.x) * (q.y + p.y);
+      }
+      // In canvas coords (y down), positive shoelace means clockwise; keep consistent orientation
+      return s < 0 ? pts.slice().reverse() : pts.slice();
+    }
+
+    // Sutherland-Hodgman half-plane clip: keep points where (p - origin) . normal >= 0
+    function clipPolygonHalfPlane(poly, ox, oy, nx, ny) {
+      const out = [];
+      const n = poly.length;
+      if (n < 3) return out;
+      const dist = (p) => (p.x - ox) * nx + (p.y - oy) * ny;
+      for (let i = 0; i < n; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % n];
+        const da = dist(a);
+        const db = dist(b);
+        const inA = da >= -1e-6;
+        const inB = db >= -1e-6;
+        if (inA && inB) {
+          out.push({ x: b.x, y: b.y });
+        } else if (inA && !inB) {
+          const t = da / (da - db);
+          out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        } else if (!inA && inB) {
+          const t = da / (da - db);
+          out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+          out.push({ x: b.x, y: b.y });
+        }
+      }
+      // Deduplicate tiny adjacent points
+      const cleaned = [];
+      for (const p of out) {
+        if (!cleaned.length || Math.hypot(p.x - cleaned[cleaned.length - 1].x, p.y - cleaned[cleaned.length - 1].y) > 0.25) {
+          cleaned.push(p);
+        }
+      }
+      if (cleaned.length > 2 && Math.hypot(cleaned[0].x - cleaned[cleaned.length - 1].x, cleaned[0].y - cleaned[cleaned.length - 1].y) <= 0.25) {
+        cleaned.pop();
+      }
+      return cleaned;
+    }
+
+    function principalAxisAngle(pts, centroid) {
+      let xx = 0, yy = 0, xy = 0;
+      for (const p of pts) {
+        const dx = p.x - centroid.x;
+        const dy = p.y - centroid.y;
+        xx += dx * dx;
+        yy += dy * dy;
+        xy += dx * dy;
+      }
+      return 0.5 * Math.atan2(2 * xy, xx - yy);
+    }
+
+    function minEdgeLen(pts) {
+      let m = Infinity;
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d < m) m = d;
+      }
+      return m;
+    }
+
+    function pointInPolygon(x, y, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        const intersect = ((yi > y) !== (yj > y)) &&
+          (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    // ==================== Irregular Partitioning Algorithms ====================
+    // Mode A: Recursive Diagonal Hand-Tear (BSP)
+    function generateBSPPolygons(W, H, targetCount) {
+      let polys = [[
+        { x: 0, y: 0 },
+        { x: W, y: 0 },
+        { x: W, y: H },
+        { x: 0, y: H }
+      ]];
+      const totalArea = W * H;
+      const avgArea = totalArea / targetCount;
+      const minAllowedArea = Math.max(avgArea * 0.34, totalArea * 0.008);
+      const minThickness = Math.max(18, Math.min(W, H) / Math.sqrt(targetCount) * 0.24);
+
+      let safety = 0;
+      while (polys.length < targetCount && safety < targetCount * 16) {
+        safety++;
+        // Choose polygon weighted by area with randomness so pieces vary naturally in size
+        let bestIdx = -1;
+        let bestScore = -1;
+        for (let i = 0; i < polys.length; i++) {
+          const area = polyArea(polys[i]);
+          if (area < minAllowedArea * 2.05) continue;
+          const score = area * (0.55 + Math.random() * 0.9);
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx === -1) {
+          // Fallback: pick largest polygon regardless
+          let maxA = -1;
+          for (let i = 0; i < polys.length; i++) {
+            const a = polyArea(polys[i]);
+            if (a > maxA) { maxA = a; bestIdx = i; }
+          }
+          if (bestIdx === -1 || maxA < totalArea * 0.008) break;
+        }
+
+        const poly = polys[bestIdx];
+        const c = polyCentroid(poly);
+        const majorAngle = principalAxisAngle(poly, c);
+        const isEarlyCut = polys.length <= 2;
+
+        let splitSuccess = false;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          // Dramatic diagonal hand-tear angles!
+          const angleJitter = isEarlyCut
+            ? (Math.random() - 0.5) * 1.45
+            : (Math.random() - 0.5) * 1.25;
+          const cutAngle = majorAngle + Math.PI * 0.5 + angleJitter;
+          const nx = -Math.sin(cutAngle);
+          const ny = Math.cos(cutAngle);
+
+          // Project vertices onto normal to find span
+          let minProj = Infinity, maxProj = -Infinity;
+          for (const p of poly) {
+            const pr = (p.x - c.x) * nx + (p.y - c.y) * ny;
+            if (pr < minProj) minProj = pr;
+            if (pr > maxProj) maxProj = pr;
+          }
+          const span = maxProj - minProj;
+          const offset = (Math.random() - 0.5) * span * 0.36;
+          const ox = c.x + nx * offset;
+          const oy = c.y + ny * offset;
+
+          const p1 = clipPolygonHalfPlane(poly, ox, oy, nx, ny);
+          const p2 = clipPolygonHalfPlane(poly, ox, oy, -nx, -ny);
+          if (p1.length < 3 || p2.length < 3) continue;
+
+          const a1 = polyArea(p1);
+          const a2 = polyArea(p2);
+          const relax = attempt > 14 ? 0.65 : 1.0;
+          if (a1 < minAllowedArea * relax || a2 < minAllowedArea * relax) continue;
+
+          // Prevent needle-thin slivers via inradius heuristic (2 * area / perimeter)
+          const r1 = (2 * a1) / polyPerimeter(p1);
+          const r2 = (2 * a2) / polyPerimeter(p2);
+          if (r1 < minThickness * relax || r2 < minThickness * relax) continue;
+
+          if (attempt < 16 && (minEdgeLen(p1) < 10 || minEdgeLen(p2) < 10)) continue;
+
+          polys.splice(bestIdx, 1, ensureCCW(p1), ensureCCW(p2));
+          splitSuccess = true;
+          break;
+        }
+        if (!splitSuccess) break;
+      }
+      return polys;
+    }
+
+    // Mode B: Irregular Non-Uniform Voronoi Multi-Polygons
+    function generateVoronoiPolygons(W, H, targetCount) {
+      // Stratified jittered seeds with organic uneven spacing
+      const seeds = [];
+      const aspect = W / H;
+      const cols = Math.max(2, Math.round(Math.sqrt(targetCount * aspect)));
+      const rows = Math.max(2, Math.ceil(targetCount / cols));
+      const cellW = W / cols;
+      const cellH = H / rows;
+      const candidates = [];
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const jx = (0.14 + Math.random() * 0.72) * cellW;
+          const jy = (0.14 + Math.random() * 0.72) * cellH;
+          candidates.push({
+            x: Math.max(cellW * 0.12, Math.min(W - cellW * 0.12, c * cellW + jx)),
+            y: Math.max(cellH * 0.12, Math.min(H - cellH * 0.12, r * cellH + jy))
+          });
+        }
+      }
+      // Shuffle & slice exact targetCount
+      for (let i = candidates.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+      }
+      for (let i = 0; i < targetCount; i++) {
+        seeds.push(candidates[i]);
+      }
+
+      const buildCells = (pts) => {
+        const rect = [
+          { x: 0, y: 0 },
+          { x: W, y: 0 },
+          { x: W, y: H },
+          { x: 0, y: H }
+        ];
+        const cells = [];
+        for (let i = 0; i < pts.length; i++) {
+          let cell = rect.map(p => ({ ...p }));
+          const si = pts[i];
+          for (let j = 0; j < pts.length; j++) {
+            if (i === j) continue;
+            const sj = pts[j];
+            const mx = (si.x + sj.x) * 0.5;
+            const my = (si.y + sj.y) * 0.5;
+            const nx = si.x - sj.x;
+            const ny = si.y - sj.y;
+            cell = clipPolygonHalfPlane(cell, mx, my, nx, ny);
+            if (cell.length < 3) break;
+          }
+          if (cell.length >= 3 && polyArea(cell) > 36) {
+            cells.push(ensureCCW(cell));
+          }
+        }
+        return cells;
+      };
+
+      // Light partial Lloyd relaxation (0.32 blend) keeps strong organic irregularity while removing ultra-slivers
+      let cells = buildCells(seeds);
+      const relaxed = [];
+      for (let i = 0; i < cells.length; i++) {
+        const c = polyCentroid(cells[i]);
+        const s = seeds[i] || c;
+        relaxed.push({
+          x: s.x * 0.68 + c.x * 0.32 + (Math.random() - 0.5) * cellW * 0.12,
+          y: s.y * 0.68 + c.y * 0.32 + (Math.random() - 0.5) * cellH * 0.12
+        });
+      }
+      cells = buildCells(relaxed);
+      return cells;
+    }
+
+    // ==================== Shared Edge Topology + Fractal Torn Paper Path ====================
+    function buildTornTopology(rawPolys, W, H) {
+      // 1. Canonicalize vertices (merge vertices within EPS)
+      const vertices = [];
+      function internVertex(x, y) {
+        // Snap nearly-border coordinates cleanly to border
+        if (Math.abs(x) < 0.9) x = 0;
+        else if (Math.abs(x - W) < 0.9) x = W;
+        if (Math.abs(y) < 0.9) y = 0;
+        else if (Math.abs(y - H) < 0.9) y = H;
+
+        for (let i = 0; i < vertices.length; i++) {
+          if (Math.hypot(vertices[i].x - x, vertices[i].y - y) < EPS) {
+            return i;
+          }
+        }
+        vertices.push({ x, y });
+        return vertices.length - 1;
+      }
+
+      let polyIdxList = rawPolys.map(poly => {
+        const ids = [];
+        for (const p of poly) {
+          const id = internVertex(p.x, p.y);
+          if (!ids.length || ids[ids.length - 1] !== id) ids.push(id);
+        }
+        if (ids.length > 2 && ids[0] === ids[ids.length - 1]) ids.pop();
+        return ids;
+      }).filter(ids => ids.length >= 3);
+
+      // 2. Resolve ALL T-junctions by inserting any vertex that lies strictly on an edge
+      polyIdxList = polyIdxList.map(ids => {
+        const expanded = [];
+        const n = ids.length;
+        for (let i = 0; i < n; i++) {
+          const u = ids[i];
+          const v = ids[(i + 1) % n];
+          const vu = vertices[u];
+          const vv = vertices[v];
+          const dx = vv.x - vu.x;
+          const dy = vv.y - vu.y;
+          const lenSq = dx * dx + dy * dy;
+          expanded.push(u);
+
+          if (lenSq > 4) {
+            const len = Math.sqrt(lenSq);
+            const onSeg = [];
+            for (let k = 0; k < vertices.length; k++) {
+              if (k === u || k === v) continue;
+              const vk = vertices[k];
+              const t = ((vk.x - vu.x) * dx + (vk.y - vu.y) * dy) / lenSq;
+              if (t > 0.002 && t < 0.998) {
+                const px = vu.x + dx * t;
+                const py = vu.y + dy * t;
+                const dist = Math.hypot(vk.x - px, vk.y - py);
+                if (dist < 1.1) {
+                  onSeg.push({ k, t });
+                }
+              }
+            }
+            if (onSeg.length) {
+              onSeg.sort((a, b) => a.t - b.t);
+              for (const item of onSeg) {
+                if (expanded[expanded.length - 1] !== item.k) expanded.push(item.k);
+              }
+            }
+          }
+        }
+        return expanded;
+      });
+
+      // 3. Identify border edges vs shared internal edges & generate fractal paper-tear paths
+      function isBorderEdge(a, b) {
+        return (
+          (a.x === 0 && b.x === 0) ||
+          (a.x === W && b.x === W) ||
+          (a.y === 0 && b.y === 0) ||
+          (a.y === H && b.y === H)
+        );
+      }
+
+      function createTornEdgePolyline(va, vb) {
+        const dx = vb.x - va.x;
+        const dy = vb.y - va.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 6) return [{ x: va.x, y: va.y }, { x: vb.x, y: vb.y }];
+
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        // Multi-octave 1D midpoint displacement for authentic torn paper fiber teeth
+        const stepsPow = Math.max(3, Math.min(6, Math.ceil(Math.log2(len / 3.2))));
+        const count = 1 << stepsPow;
+        const disp = new Float32Array(count + 1);
+
+        // Coarse organic paper rip curve (slightly asymmetric wander)
+        const macroAmp = Math.min(len * 0.075, 9.5) * (Math.random() > 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.55);
+        const macroFreq = 1 + Math.random() * 0.65;
+        const macroPhase = Math.random() * 0.5;
+
+        // Recursive midpoint displacement for paper tear jag
+        let amp = Math.min(len * 0.07, 7.2);
+        let step = count;
+        while (step > 1) {
+          const half = step >> 1;
+          for (let i = half; i < count; i += step) {
+            const avg = (disp[i - half] + disp[i + half]) * 0.5;
+            // Occasional sharp paper notch
+            const spike = (step <= 4 && Math.random() < 0.22) ? 1.55 : 1.0;
+            disp[i] = avg + (Math.random() * 2 - 1) * amp * spike;
+          }
+          amp *= 0.57;
+          step = half;
+        }
+
+        const pts = [];
+        const maxClamp = Math.min(len * 0.13, 12.5);
+        for (let i = 0; i <= count; i++) {
+          const t = i / count;
+          // Smooth zero-taper at vertices so multi-way junctions lock seamlessly with zero gap
+          const env = Math.pow(Math.sin(t * Math.PI), 0.72);
+          const macro = Math.sin((t * macroFreq + macroPhase) * Math.PI) * macroAmp;
+          const fineMicro = (i > 0 && i < count) ? (Math.random() - 0.5) * 1.15 : 0;
+          let d = (macro + disp[i] + fineMicro) * env;
+          if (d > maxClamp) d = maxClamp;
+          if (d < -maxClamp) d = -maxClamp;
+
+          pts.push({
+            x: va.x + dx * t + nx * d,
+            y: va.y + dy * t + ny * d
+          });
+        }
+        pts[0] = { x: va.x, y: va.y };
+        pts[pts.length - 1] = { x: vb.x, y: vb.y };
+        return pts;
+      }
+
+      const edgeMap = new Map(); // key "min_max" -> { u, v, isBorder, pts, owners: [] }
+
+      polyIdxList.forEach((ids, pIdx) => {
+        const n = ids.length;
+        for (let i = 0; i < n; i++) {
+          const u = ids[i];
+          const v = ids[(i + 1) % n];
+          const a = Math.min(u, v);
+          const b = Math.max(u, v);
+          const key = `${a}_${b}`;
+          if (!edgeMap.has(key)) {
+            const va = vertices[a];
+            const vb = vertices[b];
+            const border = isBorderEdge(va, vb);
+            const pts = border
+              ? [{ x: va.x, y: va.y }, { x: vb.x, y: vb.y }]
+              : createTornEdgePolyline(va, vb);
+            edgeMap.set(key, { key, a, b, isBorder: border, pts, owners: [] });
+          }
+          const rec = edgeMap.get(key);
+          if (!rec.owners.includes(pIdx)) rec.owners.push(pIdx);
+        }
+      });
+
+      // Build piece geometry descriptors + internal crack list
+      const piecesData = polyIdxList.map((ids, pIdx) => {
+        const fullContour = [];
+        const tornSegments = [];
+        const neighbors = new Set();
+        const n = ids.length;
+
+        for (let i = 0; i < n; i++) {
+          const u = ids[i];
+          const v = ids[(i + 1) % n];
+          const a = Math.min(u, v);
+          const b = Math.max(u, v);
+          const key = `${a}_${b}`;
+          const rec = edgeMap.get(key);
+          const segPts = (u === rec.a) ? rec.pts : rec.pts.slice().reverse();
+
+          // Append points skipping first if already added
+          for (let k = (fullContour.length ? 1 : 0); k < segPts.length; k++) {
+            fullContour.push(segPts[k]);
+          }
+          if (!rec.isBorder) {
+            tornSegments.push({ key, pts: segPts });
+            for (const other of rec.owners) {
+              if (other !== pIdx) neighbors.add(other);
+            }
+          }
+        }
+
+        // Remove duplicate closing point if matches start
+        if (fullContour.length > 2) {
+          const f = fullContour[0], l = fullContour[fullContour.length - 1];
+          if (Math.hypot(f.x - l.x, f.y - l.y) < 0.01) fullContour.pop();
+        }
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of fullContour) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const centroid = polyCentroid(fullContour);
+
+        return {
+          id: pIdx,
+          contour: fullContour,
+          tornSegments,
+          neighbors: Array.from(neighbors),
+          bbox: { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY },
+          cx: centroid.x,
+          cy: centroid.y
+        };
+      });
+
+      const cracks = [];
+      for (const rec of edgeMap.values()) {
+        if (!rec.isBorder) {
+          // Precompute midpoint normalized diagonal projection for sweeping shimmer wave
+          const mid = rec.pts[Math.floor(rec.pts.length / 2)];
+          const diag = (mid.x / W + mid.y / H) * 0.5;
+          cracks.push({
+            key: rec.key,
+            pts: rec.pts,
+            diag,
+            phaseOffset: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      return { piecesData, cracks };
+    }
+
+    // ==================== Application State ====================
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    const ui = {
+      ambientGlow: document.getElementById('ambient-glow'),
+      fileInput: document.getElementById('file-input'),
+      topBar: document.getElementById('top-bar'),
+      bottomDock: document.getElementById('bottom-dock'),
+      progressArc: document.getElementById('progress-arc'),
+      hudProgress: document.getElementById('hud-progress'),
+      hudTime: document.getElementById('hud-time'),
+      hudMoves: document.getElementById('hud-moves'),
+      btnUpload: document.getElementById('btn-upload'),
+      btnSamples: document.getElementById('btn-samples'),
+      samplePopover: document.getElementById('sample-popover'),
+      btnGhost: document.getElementById('btn-ghost'),
+      btnTidy: document.getElementById('btn-tidy'),
+      btnRotateMode: document.getElementById('btn-rotate-mode'),
+      btnSound: document.getElementById('btn-sound'),
+      iconSoundOn: document.getElementById('icon-sound-on'),
+      iconSoundOff: document.getElementById('icon-sound-off'),
+      btnTheme: document.getElementById('btn-theme'),
+      iconThemeSun: document.getElementById('icon-theme-sun'),
+      iconThemeMoon: document.getElementById('icon-theme-moon'),
+      modeBsp: document.getElementById('mode-bsp'),
+      modeVoronoi: document.getElementById('mode-voronoi'),
+      pieceSlider: document.getElementById('piece-slider'),
+      pieceCountLabel: document.getElementById('piece-count-label'),
+      btnRetear: document.getElementById('btn-retear'),
+      dropOverlay: document.getElementById('drop-overlay'),
+      toast: document.getElementById('toast'),
+      settlementSheet: document.getElementById('settlement-sheet'),
+      settleGrade: document.getElementById('settle-grade'),
+      settleTitle: document.getElementById('settle-title'),
+      settleSubtitle: document.getElementById('settle-subtitle'),
+      statTime: document.getElementById('stat-time'),
+      statPieces: document.getElementById('stat-pieces'),
+      statMoves: document.getElementById('stat-moves'),
+      statEfficiency: document.getElementById('stat-efficiency'),
+      btnHideSheet: document.getElementById('btn-hide-sheet'),
+      btnDownload: document.getElementById('btn-download'),
+      btnReplay: document.getElementById('btn-replay'),
+      btnNewPhoto: document.getElementById('btn-new-photo'),
+      admireBar: document.getElementById('admire-bar'),
+      btnShowSheet: document.getElementById('btn-show-sheet'),
+      btnAdmireDownload: document.getElementById('btn-admire-download'),
+      btnAdmireReplay: document.getElementById('btn-admire-replay')
+    };
+
+    const state = {
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      theme: 'dark',
+      tearMode: 'bsp',          // 'bsp' | 'voronoi'
+      targetPieces: 12,
+      showGhost: true,
+      rotateMode: false,        // 90-deg rotation difficulty toggle
+      currentSampleKey: 'coast',
+
+      // Source image
+      sourceImage: null,
+      photoCanvas: null,        // crisp scaled photo (imgW x imgH)
+      imgW: 600,
+      imgH: 450,
+      boardX: 0,
+      boardY: 0,
+
+      // Game phase: 'intro_tear' | 'playing' | 'completing' | 'settled'
+      phase: 'playing',
+      phaseTime: 0,
+      introDuration: 0.85,
+
+      // Puzzle entities
+      pieces: [],               // sorted back-to-front by z-order
+      cracks: [],
+      snapFlashes: [],          // transient golden sparks on snap
+      sparkles: [],             // completion crack bokeh sparkles
+      spinSparkles: [],         // photo rotation & final flash perimeter sparkles
+
+      // Drag state
+      draggingGroupId: null,
+      dragPointerId: null,
+      dragStartClientX: 0,
+      dragStartClientY: 0,
+      dragLastX: 0,
+      dragLastY: 0,
+      dragMovedDist: 0,
+      dragStartTime: 0,
+
+      // Metrics
+      timerStarted: false,
+      elapsedSec: 0,
+      moves: 0,
+      usedGhostAtAll: true,
+
+      // Completion animation values
+      completeStartX: 0,
+      completeStartY: 0,
+      completeScale: 1,
+      healAlpha: 0,
+      sheenProgress: 0,
+      sheetShown: false,
+      admireMode: false
+    };
+
+    // ==================== Toast Helper ====================
+    let toastTimer = null;
+    function showToast(msg, duration = 3200) {
+      ui.toast.textContent = msg;
+      ui.toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        ui.toast.classList.remove('show');
+      }, duration);
+    }
+
+    // ==================== Ambient Color Extraction ====================
+    function updateAmbientFromImage(img) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 16;
+        c.height = 16;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0, 16, 16);
+        const d = g.getImageData(0, 0, 16, 16).data;
+        let r1 = 0, g1 = 0, b1 = 0, c1 = 0;
+        let r2 = 0, g2 = 0, b2 = 0, c2 = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const px = (i / 4) % 16;
+          if (px < 8) {
+            r1 += d[i]; g1 += d[i + 1]; b1 += d[i + 2]; c1++;
+          } else {
+            r2 += d[i]; g2 += d[i + 1]; b2 += d[i + 2]; c2++;
+          }
+        }
+        r1 = Math.round(r1 / Math.max(1, c1));
+        g1 = Math.round(g1 / Math.max(1, c1));
+        b1 = Math.round(b1 / Math.max(1, c1));
+        r2 = Math.round(r2 / Math.max(1, c2));
+        g2 = Math.round(g2 / Math.max(1, c2));
+        b2 = Math.round(b2 / Math.max(1, c2));
+        ui.ambientGlow.style.background =
+          `radial-gradient(circle at 30% 32%, rgba(${r1}, ${g1}, ${b1}, 0.34), transparent 54%),` +
+          `radial-gradient(circle at 72% 68%, rgba(${r2}, ${g2}, ${b2}, 0.30), transparent 56%)`;
+      } catch (_) {
+        // Fallback to default CSS ambient glow when opened directly via file:// with external assets
+      }
+    }
+
+    // ==================== Canvas Layout & Sizing ====================
+    function computeBoardDimensions(img) {
+      const vw = state.vw;
+      const vh = state.vh;
+      const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const topSafe = 74;
+      const bottomSafe = 82;
+      const availW = Math.max(220, vw - 48);
+      const availH = Math.max(180, vh - topSafe - bottomSafe);
+
+      // Keep board around ~54% of available workspace so torn scraps have generous breathing room
+      const maxW = Math.min(availW * (vw < 640 ? 0.72 : 0.56), 720);
+      const maxH = Math.min(availH * (vw < 640 ? 0.54 : 0.62), 540);
+
+      let imgW = maxW;
+      let imgH = imgW / aspect;
+      if (imgH > maxH) {
+        imgH = maxH;
+        imgW = imgH * aspect;
+      }
+      imgW = Math.round(imgW);
+      imgH = Math.round(imgH);
+      const boardX = Math.round((vw - imgW) * 0.5);
+      const boardY = Math.round(topSafe + (availH - imgH) * 0.5);
+      return { imgW, imgH, boardX, boardY };
+    }
+
+    function resizeCanvas() {
+      const prevBoardX = state.boardX;
+      const prevBoardY = state.boardY;
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      state.vw = rect.width > 0 ? rect.width : window.innerWidth;
+      state.vh = rect.height > 0 ? rect.height : window.innerHeight;
+      canvas.width = Math.max(1, Math.round(state.vw * state.dpr));
+      canvas.height = Math.max(1, Math.round(state.vh * state.dpr));
+
+      if (state.sourceImage && state.pieces.length > 0) {
+        // Recenter board smoothly while shifting pieces by the delta so progress is never lost
+        const topSafe = 74;
+        const bottomSafe = 82;
+        const availH = Math.max(180, state.vh - topSafe - bottomSafe);
+        const newBoardX = Math.round((state.vw - state.imgW) * 0.5);
+        const newBoardY = Math.round(topSafe + (availH - state.imgH) * 0.5);
+        const dx = newBoardX - prevBoardX;
+        const dy = newBoardY - prevBoardY;
+        state.boardX = newBoardX;
+        state.boardY = newBoardY;
+
+        for (const p of state.pieces) {
+          p.x += dx;
+          p.y += dy;
+          p.targetX += dx;
+          p.targetY += dy;
+        }
+        clampAllGroupsInView();
+      }
+    }
+
+    // ==================== Pre-render Offscreen Paper Fragments ====================
+    const PIECE_PAD = 12;
+
+    function prerenderPieceCanvas(pieceData, photoCanvas, imgW, imgH) {
+      const { bbox, contour, tornSegments } = pieceData;
+      const cw = Math.ceil(bbox.w + PIECE_PAD * 2);
+      const ch = Math.ceil(bbox.h + PIECE_PAD * 2);
+      const scale = state.dpr;
+
+      const off = document.createElement('canvas');
+      off.width = Math.max(1, Math.ceil(cw * scale));
+      off.height = Math.max(1, Math.ceil(ch * scale));
+      const g = off.getContext('2d');
+      g.scale(scale, scale);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+
+      const ox = PIECE_PAD - bbox.minX;
+      const oy = PIECE_PAD - bbox.minY;
+
+      const traceContour = () => {
+        g.beginPath();
+        g.moveTo(contour[0].x + ox, contour[0].y + oy);
+        for (let i = 1; i < contour.length; i++) {
+          g.lineTo(contour[i].x + ox, contour[i].y + oy);
+        }
+        g.closePath();
+      };
+
+      // 1. Subtle outer fibrous white paper deckle fringe along internal torn edges
+      g.save();
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      for (const seg of tornSegments) {
+        const pts = seg.pts;
+        if (pts.length < 2) continue;
+        // Soft fibrous underside paper lip
+        g.beginPath();
+        g.moveTo(pts[0].x + ox, pts[0].y + oy);
+        for (let i = 1; i < pts.length; i++) {
+          const jitterX = (i > 0 && i < pts.length - 1) ? (Math.random() - 0.5) * 1.1 : 0;
+          const jitterY = (i > 0 && i < pts.length - 1) ? (Math.random() - 0.5) * 1.1 : 0;
+          g.lineTo(pts[i].x + ox + jitterX, pts[i].y + oy + jitterY);
+        }
+        g.strokeStyle = 'rgba(246, 243, 236, 0.72)';
+        g.lineWidth = 2.6;
+        g.stroke();
+      }
+      g.restore();
+
+      // 2. Clipped photograph body (draw at exact logical board size so HiDPI photoCanvas stays 1:1)
+      g.save();
+      traceContour();
+      g.clip();
+      g.drawImage(photoCanvas, ox, oy, imgW, imgH);
+
+      // Subtle paper emulsion rim highlight & micro torn white fiber edge inside the tear
+      for (const seg of tornSegments) {
+        const pts = seg.pts;
+        if (pts.length < 2) continue;
+        // Torn white paper core peeking through glossy photo coat
+        g.beginPath();
+        g.moveTo(pts[0].x + ox, pts[0].y + oy);
+        for (let i = 1; i < pts.length; i++) {
+          g.lineTo(pts[i].x + ox, pts[i].y + oy);
+        }
+        g.strokeStyle = 'rgba(255, 253, 248, 0.56)';
+        g.lineWidth = 1.9;
+        g.stroke();
+
+        // Hairline depth crease along the rip
+        g.strokeStyle = 'rgba(20, 18, 16, 0.22)';
+        g.lineWidth = 0.7;
+        g.stroke();
+      }
+
+      // Crisp minimal inner highlight on straight outer photo edges
+      traceContour();
+      g.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      g.lineWidth = 0.8;
+      g.stroke();
+      g.restore();
+
+      return {
+        canvas: off,
+        width: off.width / scale,
+        height: off.height / scale,
+        offsetX: bbox.minX - PIECE_PAD,
+        offsetY: bbox.minY - PIECE_PAD
+      };
+    }
+
+    // ==================== Build & Scatter New Puzzle ====================
+    function buildPuzzle(playIntroAnim = true) {
+      if (!state.sourceImage) return;
+
+      // Reset settlement & HUD
+      hideSettlement();
+      state.snapFlashes = [];
+      state.sparkles = [];
+      state.spinSparkles = [];
+      state.draggingGroupId = null;
+      state.dragPointerId = null;
+      state.timerStarted = false;
+      state.elapsedSec = 0;
+      state.moves = 0;
+      state.usedGhostAtAll = state.showGhost;
+      state.completeScale = 1;
+      state.healAlpha = 0;
+      state.sheenProgress = 0;
+      state.sheetShown = false;
+      state.admireMode = false;
+
+      const dims = computeBoardDimensions(state.sourceImage);
+      state.imgW = dims.imgW;
+      state.imgH = dims.imgH;
+      state.boardX = dims.boardX;
+      state.boardY = dims.boardY;
+
+      // Prepare crisp scaled photo canvas (fill exact backing pixels for clean 1:1 mapping at any DPR)
+      const pc = document.createElement('canvas');
+      pc.width = Math.max(1, Math.round(state.imgW * state.dpr));
+      pc.height = Math.max(1, Math.round(state.imgH * state.dpr));
+      const pg = pc.getContext('2d');
+      pg.imageSmoothingEnabled = true;
+      pg.imageSmoothingQuality = 'high';
+      pg.drawImage(state.sourceImage, 0, 0, pc.width, pc.height);
+      state.photoCanvas = pc;
+
+      // Generate truly irregular polygons
+      const rawPolys = state.tearMode === 'voronoi'
+        ? generateVoronoiPolygons(state.imgW, state.imgH, state.targetPieces)
+        : generateBSPPolygons(state.imgW, state.imgH, state.targetPieces);
+
+      const { piecesData, cracks } = buildTornTopology(rawPolys, state.imgW, state.imgH);
+      state.cracks = cracks;
+
+      // Create piece instances with offscreen paper renderings
+      const scatterTargets = computeScatterTargets(piecesData);
+      state.pieces = piecesData.map((pd, i) => {
+        const rendered = prerenderPieceCanvas(pd, pc, state.imgW, state.imgH);
+        const scatter = scatterTargets[i];
+        const initRot = state.rotateMode
+          ? [0, 90, 180, 270][Math.floor(Math.random() * 4)]
+          : 0;
+        const tilt = state.rotateMode ? 0 : (Math.random() - 0.5) * 16;
+
+        return {
+          ...pd,
+          render: rendered,
+          groupId: i,
+          // Start assembled at board if intro anim, else directly at scatter
+          x: playIntroAnim ? state.boardX : scatter.x,
+          y: playIntroAnim ? state.boardY : scatter.y,
+          startX: state.boardX,
+          startY: state.boardY,
+          targetX: scatter.x,
+          targetY: scatter.y,
+          rot: playIntroAnim ? 0 : initRot,
+          targetRot: initRot,
+          tilt: playIntroAnim ? 0 : tilt,
+          targetTilt: tilt,
+          lift: 0,        // 0 = resting, 1 = picked up
+          targetLift: 0,
+          snappedToBoard: false
+        };
+      });
+
+      // Shuffle z-order slightly
+      for (let i = state.pieces.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [state.pieces[i], state.pieces[j]] = [state.pieces[j], state.pieces[i]];
+      }
+
+      if (playIntroAnim) {
+        state.phase = 'intro_tear';
+        state.phaseTime = 0;
+        setTimeout(() => {
+          if (state.phase === 'intro_tear') audio.playTear();
+        }, 160);
+      } else {
+        state.phase = 'playing';
+        state.phaseTime = 0;
+      }
+
+      updateHUD();
+      ui.bottomDock.classList.remove('dock-hidden');
+    }
+
+    // Place scattered pieces cleanly in well-spaced left/right (or top/bottom) perimeter wings around the board
+    function computeScatterTargets(piecesData) {
+      const vw = state.vw;
+      const vh = state.vh;
+      const topSafe = 82;
+      const bottomSafe = 92;
+      const sidePad = 22;
+      const bLeft = state.boardX;
+      const bRight = state.boardX + state.imgW;
+      const bTop = state.boardY;
+      const bBottom = state.boardY + state.imgH;
+      const n = piecesData.length;
+
+      const leftW = bLeft - sidePad - 18;
+      const rightW = vw - bRight - sidePad - 18;
+      const topH = bTop - topSafe - 14;
+      const bottomH = vh - bottomSafe - bBottom - 14;
+
+      // Build stratified anchor slots around the outer wings so pieces never pile up or block the photo guide
+      const slots = [];
+      if (leftW >= 110 && rightW >= 110) {
+        // Desktop / landscape: evenly balance left wing & right wing with slight organic jitter
+        const leftCount = Math.ceil(n / 2);
+        const rightCount = n - leftCount;
+        const makeWingSlots = (count, xMin, xMax) => {
+          const cols = count > 8 ? 2 : 1;
+          const rows = Math.max(1, Math.ceil(count / cols));
+          const spanY = Math.max(80, (vh - bottomSafe - 26) - (topSafe + 26));
+          for (let i = 0; i < count; i++) {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const tX = cols === 1 ? 0.5 : (col + 0.5) / cols;
+            const tY = (row + 0.5) / rows;
+            const jx = (Math.random() - 0.5) * ((xMax - xMin) / Math.max(1, cols)) * 0.36;
+            const jy = (Math.random() - 0.5) * (spanY / Math.max(1, rows)) * 0.28;
+            slots.push({
+              cx: xMin + tX * (xMax - xMin) + jx,
+              cy: (topSafe + 26) + tY * spanY + jy
+            });
+          }
+        };
+        makeWingSlots(leftCount, sidePad + 48, Math.max(sidePad + 58, bLeft - 52));
+        makeWingSlots(rightCount, Math.min(vw - sidePad - 58, bRight + 52), vw - sidePad - 48);
+      } else {
+        // Portrait / narrow panel: distribute along top & bottom bands
+        const topCount = Math.ceil(n / 2);
+        const botCount = n - topCount;
+        const spanX = Math.max(120, vw - sidePad * 2 - 80);
+        for (let i = 0; i < topCount; i++) {
+          const t = (i + 0.5) / Math.max(1, topCount);
+          slots.push({
+            cx: sidePad + 40 + t * spanX + (Math.random() - 0.5) * 18,
+            cy: topSafe + Math.max(28, topH * 0.5) + (Math.random() - 0.5) * 14
+          });
+        }
+        for (let i = 0; i < botCount; i++) {
+          const t = (i + 0.5) / Math.max(1, botCount);
+          slots.push({
+            cx: sidePad + 40 + t * spanX + (Math.random() - 0.5) * 18,
+            cy: bBottom + Math.max(28, bottomH * 0.5) + (Math.random() - 0.5) * 14
+          });
+        }
+      }
+
+      // Shuffle slots so adjacent photo pieces scatter apart
+      for (let i = slots.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [slots[i], slots[j]] = [slots[j], slots[i]];
+      }
+
+      return piecesData.map((pd, idx) => {
+        const slot = slots[idx] || { cx: vw * 0.5, cy: vh * 0.5 };
+        const halfW = pd.bbox.w * 0.44;
+        const halfH = pd.bbox.h * 0.44;
+        const cx = Math.max(sidePad + halfW, Math.min(vw - sidePad - halfW, slot.cx));
+        const cy = Math.max(topSafe + halfH, Math.min(vh - bottomSafe - halfH, slot.cy));
+        return {
+          x: cx - pd.cx,
+          y: cy - pd.cy
+        };
+      });
+    }
+
+    // ==================== Group / Cluster Helpers ====================
+    function getGroupPieces(groupId) {
+      return state.pieces.filter(p => p.groupId === groupId);
+    }
+
+    function getGroupBounds(groupPieces) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of groupPieces) {
+        const wcx = p.x + p.cx;
+        const wcy = p.y + p.cy;
+        const rad = Math.hypot(p.bbox.w, p.bbox.h) * 0.5;
+        if (wcx - rad < minX) minX = wcx - rad;
+        if (wcy - rad < minY) minY = wcy - rad;
+        if (wcx + rad > maxX) maxX = wcx + rad;
+        if (wcy + rad > maxY) maxY = wcy + rad;
+      }
+      return { minX, minY, maxX, maxY, cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5 };
+    }
+
+    function bringGroupToFront(groupId) {
+      const rest = [];
+      const grp = [];
+      for (const p of state.pieces) {
+        if (p.groupId === groupId) grp.push(p);
+        else rest.push(p);
+      }
+      state.pieces = rest.concat(grp);
+    }
+
+    function clampAllGroupsInView() {
+      const seen = new Set();
+      const topSafe = 72;
+      const bottomSafe = 82;
+      for (const p of state.pieces) {
+        if (seen.has(p.groupId)) continue;
+        seen.add(p.groupId);
+        const grp = getGroupPieces(p.groupId);
+        // Compute group centroid
+        let sx = 0, sy = 0;
+        for (const m of grp) { sx += m.targetX + m.cx; sy += m.targetY + m.cy; }
+        const gcx = sx / grp.length;
+        const gcy = sy / grp.length;
+        const clampedX = Math.max(32, Math.min(state.vw - 32, gcx));
+        const clampedY = Math.max(topSafe + 16, Math.min(state.vh - bottomSafe - 16, gcy));
+        const dx = clampedX - gcx;
+        const dy = clampedY - gcy;
+        if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+          for (const m of grp) {
+            m.x += dx; m.y += dy;
+            m.targetX += dx; m.targetY += dy;
+          }
+        }
+      }
+    }
+
+    // Rotate an entire group by +90 deg around its centroid
+    function rotateGroup90(groupId) {
+      const grp = getGroupPieces(groupId);
+      if (!grp.length || grp[0].snappedToBoard) return;
+      // Rotate around the group's visual center in world space
+      let sx = 0, sy = 0;
+      for (const p of grp) {
+        const pt = pieceLocalToWorld(p, p.cx, p.cy);
+        sx += pt.x; sy += pt.y;
+      }
+      const pivotX = sx / grp.length;
+      const pivotY = sy / grp.length;
+
+      for (const p of grp) {
+        const oldRot = p.targetRot;
+        const newRot = (oldRot + 90) % 360;
+        // Find where photo origin (0,0) must move so the rotated group pivots cleanly around (pivotX, pivotY)
+        const radOld = oldRot * Math.PI / 180;
+        const radNew = newRot * Math.PI / 180;
+        // Photo local point under pivot
+        const dx = pivotX - (p.targetX + state.imgW * 0.5);
+        const dy = pivotY - (p.targetY + state.imgH * 0.5);
+        const cosO = Math.cos(-radOld), sinO = Math.sin(-radOld);
+        const lx = dx * cosO - dy * sinO;
+        const ly = dx * sinO + dy * cosO;
+        const cosN = Math.cos(radNew), sinN = Math.sin(radNew);
+        const ndx = lx * cosN - ly * sinN;
+        const ndy = lx * sinN + ly * cosN;
+
+        p.targetX += (dx - ndx);
+        p.targetY += (dy - ndy);
+        p.targetRot = newRot;
+      }
+      audio.playRotate();
+    }
+
+    // Convert a photo-local coordinate (lx, ly) to world coordinate using piece's transform
+    function pieceLocalToWorld(p, lx, ly) {
+      const angle = (p.rot + p.tilt) * Math.PI / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const pivotX = state.imgW * 0.5;
+      const pivotY = state.imgH * 0.5;
+      const rx = lx - pivotX;
+      const ry = ly - pivotY;
+      return {
+        x: p.x + pivotX + rx * cos - ry * sin,
+        y: p.y + pivotY + rx * sin + ry * cos
+      };
+    }
+
+    // Inverse: world (wx, wy) -> photo-local (lx, ly) for piece p
+    function worldToPieceLocal(p, wx, wy) {
+      const angle = -(p.rot + p.tilt) * Math.PI / 180;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const pivotX = state.imgW * 0.5;
+      const pivotY = state.imgH * 0.5;
+      const dx = wx - (p.x + pivotX);
+      const dy = wy - (p.y + pivotY);
+      return {
+        x: pivotX + dx * cos - dy * sin,
+        y: pivotY + dx * sin + dy * cos
+      };
+    }
+
+    // ==================== Magnetic Snapping Logic ====================
+    function trySnapGroup(groupId) {
+      const grp = getGroupPieces(groupId);
+      if (!grp.length) return false;
+
+      const snapDist = Math.max(24, Math.min(state.imgW, state.imgH) * 0.058);
+      let didSnap = false;
+
+      // 1. Check snapping to neighboring pieces anywhere on the table!
+      const grpIds = new Set(grp.map(p => p.id));
+      let mergedAny = true;
+      let mergedEdgeKeys = [];
+
+      while (mergedAny) {
+        mergedAny = false;
+        const currentGrp = getGroupPieces(groupId);
+        const currentIds = new Set(currentGrp.map(p => p.id));
+
+        for (const p of currentGrp) {
+          for (const nId of p.neighbors) {
+            if (currentIds.has(nId)) continue;
+            const neighbor = state.pieces.find(q => q.id === nId);
+            if (!neighbor) continue;
+
+            // Must share the same 90-deg orientation
+            const r1 = ((Math.round(p.targetRot) % 360) + 360) % 360;
+            const r2 = ((Math.round(neighbor.targetRot) % 360) + 360) % 360;
+            if (r1 !== r2) continue;
+
+            const dist = Math.hypot(p.targetX - neighbor.targetX, p.targetY - neighbor.targetY);
+            if (dist <= snapDist) {
+              // Merge neighbor's whole group into this group (align to neighbor if neighbor is snapped to board or larger)
+              const nGrp = getGroupPieces(neighbor.groupId);
+              const anchorToNeighbor = neighbor.snappedToBoard || nGrp.length > currentGrp.length;
+              const anchorX = anchorToNeighbor ? neighbor.targetX : p.targetX;
+              const anchorY = anchorToNeighbor ? neighbor.targetY : p.targetY;
+              const anchorBoard = neighbor.snappedToBoard || p.snappedToBoard;
+
+              const newGid = groupId;
+              for (const m of currentGrp) {
+                m.targetX = anchorX;
+                m.targetY = anchorY;
+                m.targetTilt = 0;
+                m.snappedToBoard = anchorBoard;
+              }
+              for (const m of nGrp) {
+                m.groupId = newGid;
+                m.targetX = anchorX;
+                m.targetY = anchorY;
+                m.targetTilt = 0;
+                m.snappedToBoard = anchorBoard;
+              }
+
+              // Collect shared torn edge for micro golden spark!
+              for (const seg of p.tornSegments) {
+                if (neighbor.tornSegments.some(ns => ns.key === seg.key)) {
+                  mergedEdgeKeys.push({ pts: seg.pts, x: anchorX, y: anchorY, rot: r1 });
+                }
+              }
+
+              didSnap = true;
+              mergedAny = true;
+              break;
+            }
+          }
+          if (mergedAny) break;
+        }
+      }
+
+      // 2. Check snapping to central photo frame if orientation is 0
+      const updatedGrp = getGroupPieces(groupId);
+      const grpRot = ((Math.round(updatedGrp[0].targetRot) % 360) + 360) % 360;
+      if (grpRot === 0 && !updatedGrp[0].snappedToBoard) {
+        const boardDist = Math.hypot(updatedGrp[0].targetX - state.boardX, updatedGrp[0].targetY - state.boardY);
+        if (boardDist <= snapDist * 1.15) {
+          for (const m of updatedGrp) {
+            m.targetX = state.boardX;
+            m.targetY = state.boardY;
+            m.targetTilt = 0;
+            m.snappedToBoard = true;
+          }
+          didSnap = true;
+        }
+      }
+
+      if (didSnap) {
+        // Trigger subtle snap seam sparks
+        for (const edge of mergedEdgeKeys) {
+          state.snapFlashes.push({
+            pts: edge.pts,
+            x: edge.x,
+            y: edge.y,
+            rot: edge.rot,
+            age: 0,
+            duration: 0.62
+          });
+        }
+        // Keep board-snapped groups underneath loose unplaced pieces
+        if (updatedGrp[0].snappedToBoard) {
+          const placed = [];
+          const loose = [];
+          for (const p of state.pieces) {
+            if (p.snappedToBoard) placed.push(p);
+            else loose.push(p);
+          }
+          state.pieces = placed.concat(loose);
+        }
+
+        const prog = computeProgressRatio();
+        audio.playSnap(prog);
+        updateHUD();
+        checkVictory();
+      }
+      return didSnap;
+    }
+
+    // ==================== Progress & Victory ====================
+    function computeProgressInfo() {
+      const total = state.pieces.length;
+      if (total === 0) return { joined: 0, total: 0, ratio: 0 };
+      const groupSizes = new Map();
+      for (const p of state.pieces) {
+        groupSizes.set(p.groupId, (groupSizes.get(p.groupId) || 0) + 1);
+      }
+      // Count pieces in groups of size >= 2 OR snapped cleanly to board
+      let joined = 0;
+      for (const p of state.pieces) {
+        if (p.snappedToBoard || groupSizes.get(p.groupId) >= 2) {
+          joined++;
+        }
+      }
+      // If all in 1 group, full 100%
+      if (groupSizes.size === 1) joined = total;
+      return { joined, total, ratio: joined / total };
+    }
+
+    function computeProgressRatio() {
+      return computeProgressInfo().ratio;
+    }
+
+    function checkVictory() {
+      if (state.phase !== 'playing' || state.pieces.length === 0) return;
+      const firstGid = state.pieces[0].groupId;
+      const allOneGroup = state.pieces.every(p => p.groupId === firstGid);
+      const rot = ((Math.round(state.pieces[0].targetRot) % 360) + 360) % 360;
+      if (allOneGroup && rot === 0) {
+        startCompletionSequence();
+      }
+    }
+
+    function startCompletionSequence() {
+      state.phase = 'completing';
+      state.phaseTime = 0;
+      state.draggingGroupId = null;
+      state.dragPointerId = null;
+      canvas.classList.remove('dragging');
+      ui.topBar.classList.remove('ui-dimmed');
+      ui.bottomDock.classList.add('dock-hidden');
+
+      state.completeStartX = state.pieces[0].x;
+      state.completeStartY = state.pieces[0].y;
+      for (const p of state.pieces) {
+        p.targetX = state.boardX;
+        p.targetY = state.boardY;
+        p.targetTilt = 0;
+        p.targetRot = 0;
+        p.targetLift = 0;
+        p.snappedToBoard = true;
+      }
+
+      // Seed delicate light bokeh sparkles along actual torn crack vertices
+      state.sparkles = [];
+      const sparkleCount = Math.min(72, Math.max(32, state.cracks.length * 2));
+      for (let i = 0; i < sparkleCount; i++) {
+        const crack = state.cracks[Math.floor(Math.random() * state.cracks.length)];
+        if (!crack || !crack.pts.length) continue;
+        const pt = crack.pts[Math.floor(Math.random() * crack.pts.length)];
+        state.sparkles.push({
+          lx: pt.x,
+          ly: pt.y,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -8 - Math.random() * 18,
+          size: 1.5 + Math.random() * 3.2,
+          delay: 0.35 + crack.diag * 0.85 + Math.random() * 0.5,
+          life: 0.85 + Math.random() * 0.7,
+          star: Math.random() > 0.42
+        });
+      }
+
+      // Seed perimeter & radial glint sparkles for the photo rotation + final flash reveal
+      state.spinSparkles = [];
+      const hw = state.imgW * 0.5;
+      const hh = state.imgH * 0.5;
+      for (let i = 0; i < 48; i++) {
+        const isLanding = i >= 22;
+        const side = Math.floor(Math.random() * 4);
+        let px = 0, py = 0;
+        if (side === 0) { px = (Math.random() * 2 - 1) * hw; py = -hh; }
+        else if (side === 1) { px = hw; py = (Math.random() * 2 - 1) * hh; }
+        else if (side === 2) { px = (Math.random() * 2 - 1) * hw; py = hh; }
+        else { px = -hw; py = (Math.random() * 2 - 1) * hh; }
+        const len = Math.max(1, Math.hypot(px, py));
+        const speed = isLanding ? (26 + Math.random() * 52) : (16 + Math.random() * 34);
+        state.spinSparkles.push({
+          ox: px + (Math.random() - 0.5) * 14,
+          oy: py + (Math.random() - 0.5) * 14,
+          vx: (px / len) * speed + (Math.random() - 0.5) * 18,
+          vy: (py / len) * speed + (Math.random() - 0.5) * 18,
+          size: isLanding ? (2.0 + Math.random() * 3.8) : (1.6 + Math.random() * 3.0),
+          delay: isLanding ? (3.62 + Math.random() * 0.28) : (2.22 + Math.random() * 1.25),
+          life: isLanding ? (0.85 + Math.random() * 0.55) : (0.65 + Math.random() * 0.55),
+          star: Math.random() > 0.28,
+          warm: Math.random() > 0.35
+        });
+      }
+
+      audio.playCompletionShimmer();
+      updateHUD();
+    }
+
+    function showSettlement() {
+      state.sheetShown = true;
+      state.phase = 'settled';
+
+      const total = state.pieces.length;
+      const secs = Math.max(1, Math.round(state.elapsedSec));
+      const moves = Math.max(total - 1, state.moves);
+      const eff = Math.min(100, Math.round(((total - 1) / Math.max(1, moves)) * 100));
+
+      // Compute refined grade
+      const secPerPiece = secs / Math.max(1, total);
+      let grade = 'A';
+      let title = '照片完整复原';
+      let subtitle = '所有撕裂的纹路已无缝弥合';
+      if (secPerPiece <= 2.6 && eff >= 75) {
+        grade = 'S+';
+        title = '大师级无痕修复';
+        subtitle = state.rotateMode ? '高难旋转模式下依旧行云流水' : '极速定位每一处撕裂纹理';
+      } else if (secPerPiece <= 4.5 && eff >= 55) {
+        grade = 'S';
+        title = '照片完美复原';
+        subtitle = '裂痕流光消散，画面重归完整';
+      } else if (secPerPiece <= 7.5) {
+        grade = 'A';
+        title = '记忆拼合归位';
+        subtitle = '细腻的碎纸裂痕已彻底抚平';
+      } else {
+        grade = 'B';
+        title = '从容复原完成';
+        subtitle = '每一块碎片都找到了归属';
+      }
+
+      ui.settleGrade.textContent = grade;
+      ui.settleTitle.textContent = title;
+      ui.settleSubtitle.textContent = subtitle;
+      ui.statTime.textContent = formatTime(secs);
+      ui.statPieces.textContent = `${total} 块`;
+      ui.statMoves.textContent = `${moves} 步`;
+      ui.statEfficiency.textContent = `${eff}%`;
+
+      ui.settlementSheet.classList.add('visible');
+      ui.admireBar.classList.remove('visible');
+    }
+
+    function hideSettlement() {
+      ui.settlementSheet.classList.remove('visible');
+      ui.admireBar.classList.remove('visible');
+    }
+
+    // ==================== HUD & Formatting ====================
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateHUD() {
+      const { joined, total, ratio } = computeProgressInfo();
+      ui.hudProgress.textContent = `${joined}/${total}`;
+      const circ = 47.12;
+      ui.progressArc.style.strokeDashoffset = String(circ * (1 - ratio));
+      ui.hudTime.textContent = formatTime(state.elapsedSec);
+      ui.hudMoves.textContent = `${state.moves} 步`;
+    }
+
+    // ==================== Tidy Loose Pieces ====================
+    function tidyLoosePieces() {
+      if (state.phase !== 'playing') return;
+      // Gather all groups NOT snapped to board and reflow them cleanly around perimeter
+      const looseGroups = new Map();
+      for (const p of state.pieces) {
+        if (!p.snappedToBoard) {
+          if (!looseGroups.has(p.groupId)) looseGroups.set(p.groupId, []);
+          looseGroups.get(p.groupId).push(p);
+        }
+      }
+      const groupList = Array.from(looseGroups.values());
+      if (!groupList.length) {
+        showToast('所有碎片都已就位');
+        return;
+      }
+
+      const proxies = groupList.map(grp => {
+        const b = getGroupBounds(grp);
+        // Compute group's photo-local centroid
+        let lcx = 0, lcy = 0;
+        for (const p of grp) { lcx += p.cx; lcy += p.cy; }
+        lcx /= grp.length; lcy /= grp.length;
+        return {
+          bbox: { w: b.maxX - b.minX, h: b.maxY - b.minY },
+          cx: lcx,
+          cy: lcy
+        };
+      });
+
+      const targets = computeScatterTargets(proxies);
+      groupList.forEach((grp, idx) => {
+        const t = targets[idx];
+        for (const p of grp) {
+          p.targetX = t.x;
+          p.targetY = t.y;
+        }
+      });
+      audio.playPickup();
+      showToast('已整理散落碎片至桌面四周');
+    }
+
+    // ==================== Download Restored Photo ====================
+    function downloadRestoredPhoto() {
+      if (!state.sourceImage) return;
+      const img = state.sourceImage;
+      const pad = Math.round(Math.min(img.naturalWidth, img.naturalHeight) * 0.045);
+      const out = document.createElement('canvas');
+      out.width = img.naturalWidth + pad * 2;
+      out.height = img.naturalHeight + pad * 2;
+      const g = out.getContext('2d');
+
+      // Subtle museum print gallery frame
+      g.fillStyle = '#fcfbf8';
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(img, pad, pad, img.naturalWidth, img.naturalHeight);
+
+      try {
+        const dataUrl = out.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = `restored-photo-${Date.now()}.png`;
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('已导出修复后的高清照片');
+      } catch (_) {
+        showToast('浏览器限制 file:// 直接导出示例图，上传照片或用本地服务打开即可保存');
+      }
+    }
+
+    // ==================== Image Loading ====================
+    function loadImageFromSrc(src, label = '') {
+      const img = new Image();
+      if (/^https?:\/\//i.test(src)) img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        state.sourceImage = img;
+        updateAmbientFromImage(img);
+        buildPuzzle(true);
+        if (label) showToast(`已载入「${label}」，开始手撕拼图`);
+      };
+      img.onerror = () => {
+        showToast('图片加载失败，请换一张尝试');
+      };
+      img.src = src;
+    }
+
+    function handleUploadedFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('请上传图片文件（JPG / PNG / WebP）');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        state.currentSampleKey = null;
+        document.querySelectorAll('.sample-card').forEach(el => el.classList.remove('active'));
+        const cleanName = file.name ? file.name.replace(/\.[^.]+$/, '').slice(0, 14) : '本地照片';
+        loadImageFromSrc(e.target.result, cleanName);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ==================== Pointer & Keyboard Interaction ====================
+    function hitTestPiece(wx, wy) {
+      // Search top-to-bottom in z-order
+      for (let i = state.pieces.length - 1; i >= 0; i--) {
+        const p = state.pieces[i];
+        if (p.snappedToBoard) continue;
+        const local = worldToPieceLocal(p, wx, wy);
+        if (local.x < p.bbox.minX - 6 || local.x > p.bbox.maxX + 6 ||
+            local.y < p.bbox.minY - 6 || local.y > p.bbox.maxY + 6) {
+          continue;
+        }
+        if (pointInPolygon(local.x, local.y, p.contour)) {
+          return p;
+        }
+      }
+      return null;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      // Close sample popover if open
+      ui.samplePopover.classList.remove('open');
+
+      if (state.phase !== 'playing') return;
+      audio.init();
+
+      const rect = canvas.getBoundingClientRect();
+      const wx = e.clientX - rect.left;
+      const wy = e.clientY - rect.top;
+
+      // Right-click rotates hovered piece when rotateMode is enabled
+      if (e.button === 2) {
+        if (state.rotateMode) {
+          const hit = hitTestPiece(wx, wy);
+          if (hit) {
+            bringGroupToFront(hit.groupId);
+            rotateGroup90(hit.groupId);
+            trySnapGroup(hit.groupId);
+          }
+        }
+        return;
+      }
+
+      const hit = hitTestPiece(wx, wy);
+      if (!hit || hit.snappedToBoard) return;
+
+      // Board-snapped pieces stay magnetically locked so loose pieces can interlock cleanly
+      if (!state.timerStarted) state.timerStarted = true;
+
+      state.draggingGroupId = hit.groupId;
+      state.dragPointerId = e.pointerId;
+      state.dragStartClientX = wx;
+      state.dragStartClientY = wy;
+      state.dragLastX = wx;
+      state.dragLastY = wy;
+      state.dragMovedDist = 0;
+      state.dragStartTime = performance.now();
+
+      bringGroupToFront(hit.groupId);
+      const grp = getGroupPieces(hit.groupId);
+      for (const m of grp) {
+        m.snappedToBoard = false;
+        m.targetLift = 1;
+        m.targetTilt = 0;
+      }
+
+      canvas.classList.add('dragging');
+      ui.topBar.classList.add('ui-dimmed');
+      ui.bottomDock.classList.add('ui-dimmed');
+      canvas.setPointerCapture(e.pointerId);
+      audio.playPickup();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (state.draggingGroupId === null || e.pointerId !== state.dragPointerId) return;
+      const rect = canvas.getBoundingClientRect();
+      const wx = e.clientX - rect.left;
+      const wy = e.clientY - rect.top;
+      const dx = wx - state.dragLastX;
+      const dy = wy - state.dragLastY;
+      state.dragLastX = wx;
+      state.dragLastY = wy;
+      state.dragMovedDist += Math.hypot(dx, dy);
+
+      const grp = getGroupPieces(state.draggingGroupId);
+      for (const m of grp) {
+        m.targetX += dx;
+        m.targetY += dy;
+        m.x += dx;
+        m.y += dy;
+      }
+    });
+
+    function finishDrag(e) {
+      if (state.draggingGroupId === null || e.pointerId !== state.dragPointerId) return;
+      const gid = state.draggingGroupId;
+      const moved = state.dragMovedDist;
+      const dt = performance.now() - state.dragStartTime;
+
+      state.draggingGroupId = null;
+      state.dragPointerId = null;
+      canvas.classList.remove('dragging');
+      ui.topBar.classList.remove('ui-dimmed');
+      ui.bottomDock.classList.remove('ui-dimmed');
+
+      const grp = getGroupPieces(gid);
+      for (const m of grp) {
+        m.targetLift = 0;
+      }
+
+      // Quick tap in rotateMode rotates 90 degrees!
+      if (state.rotateMode && moved < 6 && dt < 260) {
+        rotateGroup90(gid);
+      } else if (moved >= 5) {
+        state.moves++;
+      }
+
+      trySnapGroup(gid);
+      clampAllGroupsInView();
+      updateHUD();
+    }
+
+    canvas.addEventListener('pointerup', finishDrag);
+    canvas.addEventListener('pointercancel', finishDrag);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') {
+        if (state.rotateMode && state.draggingGroupId !== null) {
+          rotateGroup90(state.draggingGroupId);
+        }
+      }
+    });
+
+    // Clipboard Paste Upload
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            handleUploadedFile(file);
+            break;
+          }
+        }
+      }
+    });
+
+    // Global Drag & Drop Image Upload
+    let dragCounter = 0;
+    window.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      dragCounter++;
+      ui.dropOverlay.classList.add('active');
+    });
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    window.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) ui.dropOverlay.classList.remove('active');
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      ui.dropOverlay.classList.remove('active');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleUploadedFile(file);
+    });
+
+    // ==================== Render Loop ====================
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function easeOutBack(t) {
+      const c1 = 1.25;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function drawBoardGuide(g) {
+      const isDark = state.theme === 'dark';
+      const bx = state.boardX;
+      const by = state.boardY;
+      const bw = state.imgW;
+      const bh = state.imgH;
+
+      g.save();
+      // Subtle recessed photo mat frame
+      g.fillStyle = isDark ? 'rgba(255, 255, 255, 0.028)' : 'rgba(0, 0, 0, 0.032)';
+      g.beginPath();
+      g.roundRect(bx - 1, by - 1, bw + 2, bh + 2, 6);
+      g.fill();
+
+      // Ghost original reference image
+      if (state.showGhost && state.photoCanvas && state.phase === 'playing') {
+        g.save();
+        g.globalAlpha = isDark ? 0.16 : 0.2;
+        g.drawImage(state.photoCanvas, bx, by, bw, bh);
+        g.restore();
+      }
+
+      // Crisp thin guide frame border
+      g.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.13)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.roundRect(bx - 0.5, by - 0.5, bw + 1, bh + 1, 6);
+      g.stroke();
+
+      // Minimal Apple-style corner crop ticks
+      const tick = 10;
+      g.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.24)';
+      g.lineWidth = 1.5;
+      const corners = [
+        [bx, by, 1, 1],
+        [bx + bw, by, -1, 1],
+        [bx, by + bh, 1, -1],
+        [bx + bw, by + bh, -1, -1]
+      ];
+      for (const [cx, cy, sx, sy] of corners) {
+        g.beginPath();
+        g.moveTo(cx, cy + sy * tick);
+        g.lineTo(cx, cy);
+        g.lineTo(cx + sx * tick, cy);
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    function drawPiece(g, p, shadowScale = 1) {
+      const isDark = state.theme === 'dark';
+      const pivotX = state.imgW * 0.5;
+      const pivotY = state.imgH * 0.5;
+      const angle = (p.rot + p.tilt) * Math.PI / 180;
+      const liftScale = 1 + p.lift * 0.028;
+
+      g.save();
+      g.translate(p.x + pivotX, p.y + pivotY);
+      g.rotate(angle);
+      g.scale(liftScale, liftScale);
+      g.translate(-pivotX, -pivotY);
+
+      if (shadowScale > 0.02) {
+        const sBlur = (p.snappedToBoard ? 6 : 14) + p.lift * 22;
+        const sOffY = (p.snappedToBoard ? 2 : 6) + p.lift * 14;
+        const sAlpha = (isDark ? 0.48 : 0.22) * shadowScale * (p.snappedToBoard ? 0.45 : 1);
+        g.shadowColor = `rgba(0, 0, 0, ${sAlpha.toFixed(3)})`;
+        g.shadowBlur = sBlur;
+        g.shadowOffsetX = 0;
+        g.shadowOffsetY = sOffY;
+      }
+
+      g.drawImage(
+        p.render.canvas,
+        p.render.offsetX,
+        p.render.offsetY,
+        p.render.width,
+        p.render.height
+      );
+      g.restore();
+    }
+
+    function drawSnapFlashes(g, dt) {
+      for (let i = state.snapFlashes.length - 1; i >= 0; i--) {
+        const f = state.snapFlashes[i];
+        f.age += dt;
+        if (f.age >= f.duration) {
+          state.snapFlashes.splice(i, 1);
+          continue;
+        }
+        const t = f.age / f.duration;
+        const alpha = Math.sin(t * Math.PI) * (1 - t * 0.35);
+        const pivotX = state.imgW * 0.5;
+        const pivotY = state.imgH * 0.5;
+
+        g.save();
+        g.translate(f.x + pivotX, f.y + pivotY);
+        g.rotate((f.rot * Math.PI) / 180);
+        g.translate(-pivotX, -pivotY);
+        g.globalCompositeOperation = 'lighter';
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+
+        g.beginPath();
+        g.moveTo(f.pts[0].x, f.pts[0].y);
+        for (let k = 1; k < f.pts.length; k++) g.lineTo(f.pts[k].x, f.pts[k].y);
+
+        g.shadowColor = `rgba(255, 232, 178, ${(alpha * 0.9).toFixed(3)})`;
+        g.shadowBlur = 14;
+        g.strokeStyle = `rgba(255, 240, 200, ${(alpha * 0.72).toFixed(3)})`;
+        g.lineWidth = 4.2;
+        g.stroke();
+
+        g.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.95).toFixed(3)})`;
+        g.lineWidth = 1.6;
+        g.stroke();
+        g.restore();
+      }
+    }
+
+    function easeInOutQuart(t) {
+      return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+    }
+
+    function drawStarGlint(g, sx, sy, sz, color) {
+      g.fillStyle = color;
+      g.beginPath();
+      const rOuter = sz * 2.7;
+      const rInner = sz * 0.42;
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4;
+        const r = k % 2 === 0 ? rOuter : rInner;
+        const px = sx + Math.cos(ang) * r;
+        const py = sy + Math.sin(ang) * r;
+        if (k === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.fill();
+    }
+
+    function drawCompletionEffects(g) {
+      const t = state.phaseTime;
+      const isDark = state.theme === 'dark';
+      const bx = state.boardX;
+      const by = state.boardY;
+      const bw = state.imgW;
+      const bh = state.imgH;
+      const cx = bx + bw * 0.5;
+      const cy = by + bh * 0.5;
+
+      // Timeline:
+      // 0.00s - 2.25s : Pieces center + luminous crack shimmer + seamless heal into photo
+      // 2.20s - 3.75s : Full 360-degree 3D spatial photo rotation with shimmer sweeps & edge glints
+      // 3.65s - 4.35s : Radiant optical reveal flash + expanding light ripple + crisp final photo settle
+      const healStart = 1.55;
+      const healDur = 0.70;
+      const healT = Math.max(0, Math.min(1, (t - healStart) / healDur));
+      const heal = easeInOutCubic(healT);
+      state.healAlpha = heal;
+
+      const spinStart = 2.20;
+      const spinDur = 1.55;
+      const spinRaw = Math.max(0, Math.min(1, (t - spinStart) / spinDur));
+      const spinEase = easeInOutQuart(spinRaw);
+      const isSpinning = t >= spinStart && t <= spinStart + spinDur;
+      const theta = spinEase * Math.PI * 2; // 0 -> 2*PI full 360 turn
+      const cosY = Math.cos(theta);
+      const sinY = Math.sin(theta);
+
+      // Gentle lift, mid-spin depth pull, and subtle spring pop on final landing
+      const baseScale = 1 + 0.035 * easeOutCubic(Math.min(1, t / 0.75));
+      const spinScaleMod = isSpinning
+        ? (-0.075 * Math.sin(spinRaw * Math.PI) + 0.042 * Math.sin(Math.pow(spinRaw, 1.45) * Math.PI))
+        : 0;
+      const landT = Math.max(0, Math.min(1, (t - 3.70) / 0.62));
+      const landPop = landT > 0 && landT < 1
+        ? 0.032 * Math.sin(landT * Math.PI) * Math.exp(-2.1 * landT)
+        : 0;
+      const scale = baseScale + spinScaleMod + landPop;
+      state.completeScale = scale;
+
+      const floatY = isSpinning ? -Math.sin(spinRaw * Math.PI) * 16 : 0;
+      const bankRot = isSpinning ? Math.sin(spinRaw * Math.PI * 2) * 0.062 * Math.sin(spinRaw * Math.PI) : 0;
+      const perspSkewY = isSpinning ? sinY * 0.072 * (1 - Math.abs(cosY) * 0.35) : 0;
+
+      // 0. Radiant Aura Halo behind the spinning & revealing photo (1.95s -> 4.45s)
+      if (t >= 1.95 && t <= 4.55) {
+        const auraIn = easeOutCubic(Math.min(1, (t - 1.95) / 0.45));
+        const auraOut = easeInOutCubic(Math.min(1, (4.55 - t) / 0.85));
+        const spinPulse = isSpinning ? (0.68 + 0.32 * Math.abs(sinY)) : 0.75;
+        const landBurst = (t >= 3.65 && t <= 4.35)
+          ? Math.sin(((t - 3.65) / 0.70) * Math.PI) * 0.55
+          : 0;
+        const auraAlpha = auraIn * auraOut * (isDark ? 0.34 : 0.24) * (spinPulse + landBurst);
+        const auraRad = Math.max(bw, bh) * (0.72 + (isSpinning ? 0.14 * Math.sin(spinRaw * Math.PI) : 0) + landBurst * 0.22);
+
+        g.save();
+        g.globalCompositeOperation = isDark ? 'lighter' : 'screen';
+        const rad = g.createRadialGradient(cx, cy + floatY, auraRad * 0.08, cx, cy + floatY, auraRad);
+        rad.addColorStop(0, `rgba(255, 246, 224, ${Math.min(0.85, auraAlpha * 1.25).toFixed(3)})`);
+        rad.addColorStop(0.45, `rgba(255, 222, 152, ${(auraAlpha * 0.65).toFixed(3)})`);
+        rad.addColorStop(1, 'rgba(255, 222, 152, 0)');
+        g.fillStyle = rad;
+        g.beginPath();
+        g.arc(cx, cy + floatY, auraRad, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+
+      // Main photo stage transform (centered, floating, 3D spatial rotation)
+      g.save();
+      g.translate(cx, cy + floatY);
+      g.rotate(bankRot);
+
+      const showingFront = cosY >= 0;
+      const absCos = Math.abs(cosY);
+      const drawScaleX = Math.max(0.012, absCos);
+
+      // Apply 3D Y-axis foreshortening + perspective shear during rotation
+      g.transform(scale * drawScaleX, scale * perspSkewY, 0, scale, 0, 0);
+      g.translate(-cx, -cy);
+
+      // 1. Underlying assembled torn pieces (fade out seamlessly as intact photo heals in)
+      if (heal < 0.995) {
+        g.save();
+        g.globalAlpha = 1 - heal * 0.85;
+        for (const p of state.pieces) {
+          drawPiece(g, p, (1 - heal) * 0.35);
+        }
+        g.restore();
+      }
+
+      // 2. Seamless intact restored photo (front) OR Apple Satin Card Back (during 90..270 deg spin)
+      if (heal > 0.005 && state.photoCanvas) {
+        g.save();
+        g.globalAlpha = heal;
+
+        // Dynamic floating elevation shadow that responds to 3D spin angle & lift
+        const shadowSpread = isSpinning ? (44 + Math.sin(spinRaw * Math.PI) * 20) : 44;
+        const shadowOffX = isSpinning ? (-sinY * 18) : 0;
+        const shadowOffY = isSpinning ? (22 + Math.sin(spinRaw * Math.PI) * 14) : 18;
+        g.shadowColor = isDark ? 'rgba(0, 0, 0, 0.64)' : 'rgba(0, 0, 0, 0.22)';
+        g.shadowBlur = shadowSpread;
+        g.shadowOffsetX = shadowOffX;
+        g.shadowOffsetY = shadowOffY;
+        g.fillStyle = isDark ? '#101014' : '#ffffff';
+        g.beginPath();
+        g.roundRect(bx, by, bw, bh, 8);
+        g.fill();
+
+        // Clipped card surface
+        g.shadowColor = 'transparent';
+        g.beginPath();
+        g.roundRect(bx, by, bw, bh, 8);
+        g.clip();
+
+        if (showingFront) {
+          // Crisp intact restored photograph
+          g.drawImage(state.photoCanvas, bx, by, bw, bh);
+
+          // Pre-spin healing light bloom (2.05s -> 2.45s)
+          if (t >= 2.02 && t <= 2.45) {
+            const ft = (t - 2.02) / 0.43;
+            const fa = Math.sin(ft * Math.PI) * 0.26;
+            g.fillStyle = `rgba(255, 250, 236, ${fa.toFixed(3)})`;
+            g.fillRect(bx, by, bw, bh);
+          }
+
+          // Dynamic optical sheen + shimmer flash during front-facing phases of 3D spin
+          if (isSpinning) {
+            const angleGlint = Math.pow(Math.abs(sinY), 1.35);
+            // Moving glass specular sweep tied to rotation angle
+            const sweepPos = bx + bw * (0.5 - sinY * 0.72);
+            const grad = g.createLinearGradient(sweepPos - bw * 0.34, by, sweepPos + bw * 0.34, by + bh);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(0.45, `rgba(255, 252, 244, ${(0.18 + angleGlint * 0.34).toFixed(3)})`);
+            grad.addColorStop(0.55, `rgba(255, 236, 188, ${(0.12 + angleGlint * 0.22).toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            g.fillStyle = grad;
+            g.fillRect(bx, by, bw, bh);
+          }
+
+          // Final reveal flash & silky Apple glass diagonal sheen right after spin locks in (3.62s -> 4.45s)
+          if (t >= 3.62 && t <= 4.25) {
+            const rft = (t - 3.62) / 0.63;
+            const flashAlpha = Math.sin(Math.min(1, rft / 0.28) * Math.PI * 0.5) * Math.pow(1 - rft, 1.55) * 0.44;
+            g.fillStyle = `rgba(255, 253, 246, ${flashAlpha.toFixed(3)})`;
+            g.fillRect(bx, by, bw, bh);
+          }
+          const sheenT = (t - 3.68) / 0.92;
+          if (sheenT > 0 && sheenT < 1) {
+            const sx = bx - bw * 0.38 + sheenT * (bw * 1.76);
+            const grad = g.createLinearGradient(sx - 110, by, sx + 110, by + bh);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(0.45, 'rgba(255, 253, 248, 0.36)');
+            grad.addColorStop(0.55, 'rgba(255, 234, 184, 0.20)');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            g.fillStyle = grad;
+            g.fillRect(bx, by, bw, bh);
+          }
+        } else {
+          // Luxury Apple Satin Photo Print Back Face (visible cleanly during 90..270 deg turn)
+          const bgGrad = g.createLinearGradient(bx, by, bx + bw, by + bh);
+          if (isDark) {
+            bgGrad.addColorStop(0, '#222228');
+            bgGrad.addColorStop(0.5, '#17171c');
+            bgGrad.addColorStop(1, '#101014');
+          } else {
+            bgGrad.addColorStop(0, '#faf8f3');
+            bgGrad.addColorStop(0.5, '#efece4');
+            bgGrad.addColorStop(1, '#e5e0d5');
+          }
+          g.fillStyle = bgGrad;
+          g.fillRect(bx, by, bw, bh);
+
+          // Brushed optical shimmer sweeping across the back face
+          const backSweep = bx + bw * (0.5 + sinY * 0.68);
+          const sheenGrad = g.createLinearGradient(backSweep - bw * 0.42, by, backSweep + bw * 0.42, by + bh);
+          sheenGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+          sheenGrad.addColorStop(0.46, isDark ? 'rgba(255, 244, 214, 0.26)' : 'rgba(255, 255, 255, 0.65)');
+          sheenGrad.addColorStop(0.54, isDark ? 'rgba(255, 224, 152, 0.16)' : 'rgba(232, 206, 148, 0.32)');
+          sheenGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          g.fillStyle = sheenGrad;
+          g.fillRect(bx, by, bw, bh);
+
+          // Subtle recessed archival print border
+          const inset = Math.min(bw, bh) * 0.06;
+          g.strokeStyle = isDark ? 'rgba(245, 216, 153, 0.28)' : 'rgba(168, 132, 68, 0.30)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.roundRect(bx + inset, by + inset, bw - inset * 2, bh - inset * 2, 4);
+          g.stroke();
+
+          // Minimal embossed studio hallmark on card back
+          g.save();
+          g.translate(cx, cy);
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillStyle = isDark ? 'rgba(245, 222, 170, 0.72)' : 'rgba(138, 102, 42, 0.72)';
+          g.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif';
+          g.fillText('碎影', 0, -9);
+          g.fillStyle = isDark ? 'rgba(235, 235, 245, 0.42)' : 'rgba(29, 29, 31, 0.45)';
+          g.font = '500 10px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+          g.fillText('PHOTO TEAR · RESTORED', 0, 12);
+          g.restore();
+        }
+        g.restore();
+
+        // Hairline specular gallery rim (brightens with champagne-white glint during spin & landing)
+        const rimBoost = isSpinning
+          ? (0.28 + Math.abs(sinY) * 0.52)
+          : (t >= 3.60 && t <= 4.35 ? 0.24 + Math.sin(((t - 3.60) / 0.75) * Math.PI) * 0.65 : 0.24);
+        g.save();
+        g.globalAlpha = heal;
+        g.strokeStyle = `rgba(255, 248, 230, ${Math.min(0.95, rimBoost).toFixed(3)})`;
+        g.lineWidth = rimBoost > 0.45 ? 1.6 : 1;
+        g.beginPath();
+        g.roundRect(bx + 0.5, by + 0.5, bw - 1, bh - 1, 8);
+        g.stroke();
+        g.restore();
+      }
+
+      // 3. Luminous Apple-grade Crack Shimmer (0.25s -> 2.35s)
+      const shimmerStart = 0.25;
+      const shimmerEnd = 2.35;
+      if (t >= shimmerStart && t <= shimmerEnd) {
+        const st = (t - shimmerStart) / (shimmerEnd - shimmerStart); // 0..1
+        const envIn = Math.min(1, st / 0.16);
+        const envOut = Math.min(1, (1 - st) / 0.26);
+        const masterEnv = easeOutCubic(envIn) * easeInOutCubic(envOut);
+
+        const wave1 = -0.25 + st * 1.65;
+        const wave2 = -0.55 + st * 1.85;
+        const globalPulse = 0.58 + 0.42 * Math.pow(Math.sin(st * Math.PI * 3.0), 2);
+
+        g.save();
+        g.translate(bx, by);
+        g.globalCompositeOperation = 'lighter';
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+
+        for (const crack of state.cracks) {
+          const pts = crack.pts;
+          if (pts.length < 2) continue;
+          const d1 = Math.exp(-Math.pow((crack.diag - wave1) / 0.22, 2));
+          const d2 = Math.exp(-Math.pow((crack.diag - wave2) / 0.26, 2)) * 0.85;
+          const localTwinkle = 0.65 + 0.35 * Math.sin(t * 11 + crack.phaseOffset);
+          const intensity = masterEnv * Math.min(1.25, (0.35 * globalPulse + Math.max(d1, d2) * 0.95) * localTwinkle);
+
+          if (intensity < 0.02) continue;
+
+          g.beginPath();
+          g.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+
+          // Outer warm champagne-gold bloom
+          g.shadowColor = `rgba(255, 224, 152, ${(intensity * 0.85).toFixed(3)})`;
+          g.shadowBlur = 18 + intensity * 14;
+          g.strokeStyle = `rgba(255, 224, 158, ${(intensity * 0.45).toFixed(3)})`;
+          g.lineWidth = 7.5;
+          g.stroke();
+
+          // Mid liquid light ribbon
+          g.shadowBlur = 8;
+          g.strokeStyle = `rgba(255, 245, 222, ${(intensity * 0.78).toFixed(3)})`;
+          g.lineWidth = 3.2;
+          g.stroke();
+
+          // Pure specular white core
+          g.shadowBlur = 0;
+          g.strokeStyle = `rgba(255, 255, 255, ${(Math.min(1, intensity * 1.1)).toFixed(3)})`;
+          g.lineWidth = 1.4;
+          g.stroke();
+        }
+        g.restore();
+      }
+
+      // 4. Delicate Sparkle Bokeh Motes emitting from cracks (0.30s -> 2.75s)
+      if (t >= 0.30 && t <= 2.75) {
+        g.save();
+        g.translate(bx, by);
+        g.globalCompositeOperation = 'lighter';
+        for (const sp of state.sparkles) {
+          const age = t - sp.delay;
+          if (age < 0 || age > sp.life) continue;
+          const p = age / sp.life;
+          const alpha = Math.sin(p * Math.PI) * 0.9;
+          const sx = sp.lx + sp.vx * age;
+          const sy = sp.ly + sp.vy * age;
+          const sz = sp.size * (0.6 + 0.5 * Math.sin(p * Math.PI));
+
+          if (sp.star) {
+            drawStarGlint(g, sx, sy, sz, `rgba(255, 252, 240, ${alpha.toFixed(3)})`);
+          } else {
+            const rad = g.createRadialGradient(sx, sy, 0, sx, sy, sz * 2.4);
+            rad.addColorStop(0, `rgba(255, 248, 224, ${alpha.toFixed(3)})`);
+            rad.addColorStop(1, 'rgba(255, 224, 152, 0)');
+            g.fillStyle = rad;
+            g.beginPath();
+            g.arc(sx, sy, sz * 2.4, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        g.restore();
+      }
+
+      g.restore(); // End 3D card transform
+
+      // 5. Crisp Metallic Card-Edge Flash at 90-degree and 270-degree edge-on turns
+      if (isSpinning && absCos < 0.28) {
+        const edgeGlow = Math.pow(1 - absCos / 0.28, 1.5);
+        g.save();
+        g.translate(cx, cy + floatY);
+        g.rotate(bankRot);
+        g.globalCompositeOperation = isDark ? 'lighter' : 'screen';
+        const edgeH = bh * scale;
+        const edgeGrad = g.createLinearGradient(0, -edgeH * 0.5, 0, edgeH * 0.5);
+        edgeGrad.addColorStop(0, 'rgba(255, 240, 200, 0)');
+        edgeGrad.addColorStop(0.25, `rgba(255, 244, 214, ${(edgeGlow * 0.78).toFixed(3)})`);
+        edgeGrad.addColorStop(0.5, `rgba(255, 255, 255, ${(edgeGlow * 0.98).toFixed(3)})`);
+        edgeGrad.addColorStop(0.75, `rgba(255, 244, 214, ${(edgeGlow * 0.78).toFixed(3)})`);
+        edgeGrad.addColorStop(1, 'rgba(255, 240, 200, 0)');
+        g.shadowColor = `rgba(255, 232, 178, ${(edgeGlow * 0.9).toFixed(3)})`;
+        g.shadowBlur = 22;
+        g.fillStyle = edgeGrad;
+        g.beginPath();
+        g.roundRect(-2.5, -edgeH * 0.5, 5, edgeH, 3);
+        g.fill();
+        g.restore();
+      }
+
+      // 6. Final Landing Expanding Luminous Frame Ripple (3.64s -> 4.48s)
+      if (t >= 3.64 && t <= 4.48) {
+        const rt = (t - 3.64) / 0.84;
+        const rEase = easeOutCubic(rt);
+        const rAlpha = Math.pow(1 - rt, 1.65) * (isDark ? 0.78 : 0.62);
+        const expand1 = rEase * 42;
+        const expand2 = easeOutCubic(Math.max(0, (rt - 0.12) / 0.88)) * 70;
+
+        g.save();
+        g.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
+        const rw = bw * scale;
+        const rh = bh * scale;
+        const rx = cx - rw * 0.5;
+        const ry = cy - rh * 0.5;
+
+        // Primary crisp champagne-white wave
+        g.shadowColor = `rgba(255, 228, 168, ${(rAlpha * 0.9).toFixed(3)})`;
+        g.shadowBlur = 18;
+        g.strokeStyle = `rgba(255, 250, 235, ${rAlpha.toFixed(3)})`;
+        g.lineWidth = 2.6 * (1 - rt * 0.6);
+        g.beginPath();
+        g.roundRect(rx - expand1, ry - expand1, rw + expand1 * 2, rh + expand1 * 2, 10 + expand1 * 0.35);
+        g.stroke();
+
+        // Secondary softer outer echo wave
+        if (rt > 0.12) {
+          const rAlpha2 = Math.pow(1 - (rt - 0.12) / 0.88, 1.8) * (isDark ? 0.42 : 0.32);
+          g.shadowBlur = 10;
+          g.strokeStyle = `rgba(255, 228, 165, ${rAlpha2.toFixed(3)})`;
+          g.lineWidth = 1.4;
+          g.beginPath();
+          g.roundRect(rx - expand2, ry - expand2, rw + expand2 * 2, rh + expand2 * 2, 12 + expand2 * 0.35);
+          g.stroke();
+        }
+        g.restore();
+      }
+
+      // 7. Perimeter & Radial Starburst Sparkles during Photo Spin & Final Reveal (2.20s -> 4.60s)
+      if (t >= 2.20 && t <= 4.65 && state.spinSparkles.length) {
+        g.save();
+        g.translate(cx, cy + floatY * 0.6);
+        g.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
+        for (const sp of state.spinSparkles) {
+          const age = t - sp.delay;
+          if (age < 0 || age > sp.life) continue;
+          const p = age / sp.life;
+          const alpha = Math.sin(p * Math.PI) * (isDark ? 0.95 : 0.82);
+          const drag = 1 - Math.exp(-2.8 * age);
+          const sx = sp.ox * scale + sp.vx * drag * 0.9;
+          const sy = sp.oy * scale + sp.vy * drag * 0.9;
+          const sz = sp.size * (0.55 + 0.65 * Math.sin(p * Math.PI));
+
+          if (sp.star) {
+            const col = sp.warm
+              ? `rgba(255, 240, 198, ${alpha.toFixed(3)})`
+              : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+            drawStarGlint(g, sx, sy, sz, col);
+          } else {
+            const rad = g.createRadialGradient(sx, sy, 0, sx, sy, sz * 2.5);
+            rad.addColorStop(0, `rgba(255, 250, 232, ${alpha.toFixed(3)})`);
+            rad.addColorStop(1, 'rgba(255, 224, 152, 0)');
+            g.fillStyle = rad;
+            g.beginPath();
+            g.arc(sx, sy, sz * 2.5, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+        g.restore();
+      }
+    }
+
+    let lastFrameTime = performance.now();
+    let hudTickAccum = 0;
+    let rafId = null;
+
+    function tick(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      // Update game timer
+      if (state.phase === 'playing' && state.timerStarted) {
+        state.elapsedSec += dt;
+        hudTickAccum += dt;
+        if (hudTickAccum >= 0.25) {
+          hudTickAccum = 0;
+          ui.hudTime.textContent = formatTime(state.elapsedSec);
+        }
+      }
+
+      // Update intro tear animation
+      if (state.phase === 'intro_tear') {
+        state.phaseTime += dt;
+        const holdTime = 0.22;
+        if (state.phaseTime > holdTime) {
+          const t = Math.min(1, (state.phaseTime - holdTime) / (state.introDuration - holdTime));
+          const e = easeOutBack(t);
+          for (const p of state.pieces) {
+            p.x = p.startX + (p.targetX - p.startX) * e;
+            p.y = p.startY + (p.targetY - p.startY) * e;
+            p.rot = p.targetRot * easeOutCubic(t);
+            p.tilt = p.targetTilt * easeOutCubic(t);
+          }
+          if (t >= 1) {
+            state.phase = 'playing';
+            for (const p of state.pieces) {
+              p.x = p.targetX;
+              p.y = p.targetY;
+              p.rot = p.targetRot;
+              p.tilt = p.targetTilt;
+            }
+          }
+        }
+      } else if (state.phase === 'playing') {
+        // Spring smooth interpolation for all non-dragged pieces
+        const lerpPos = 1 - Math.exp(-16 * dt);
+        const lerpAng = 1 - Math.exp(-18 * dt);
+        for (const p of state.pieces) {
+          if (p.groupId !== state.draggingGroupId) {
+            p.x += (p.targetX - p.x) * lerpPos;
+            p.y += (p.targetY - p.y) * lerpPos;
+          }
+          // Smooth shortest angle interpolation
+          let dRot = p.targetRot - p.rot;
+          if (dRot > 180) dRot -= 360;
+          if (dRot < -180) dRot += 360;
+          p.rot += dRot * lerpAng;
+          p.tilt += (p.targetTilt - p.tilt) * lerpAng;
+          p.lift += (p.targetLift - p.lift) * lerpAng;
+        }
+      } else if (state.phase === 'completing' || state.phase === 'settled') {
+        state.phaseTime += dt;
+        const glideT = Math.min(1, state.phaseTime / 0.48);
+        const ge = easeOutCubic(glideT);
+        for (const p of state.pieces) {
+          p.x = state.completeStartX + (state.boardX - state.completeStartX) * ge;
+          p.y = state.completeStartY + (state.boardY - state.completeStartY) * ge;
+          p.rot = 0;
+          p.tilt = 0;
+          p.lift = 0;
+        }
+        if (state.phase === 'completing' && state.phaseTime >= 4.35 && !state.sheetShown) {
+          showSettlement();
+        }
+      }
+
+      // Clear & Draw
+      ctx.save();
+      ctx.scale(canvas.width / Math.max(1, state.vw), canvas.height / Math.max(1, state.vh));
+      ctx.clearRect(0, 0, state.vw, state.vh);
+
+      if (state.phase === 'intro_tear' || state.phase === 'playing') {
+        drawBoardGuide(ctx);
+
+        // During the very first 0.22s hold of intro_tear, draw crisp cracks flashing briefly before burst
+        for (const p of state.pieces) {
+          drawPiece(ctx, p, 1);
+        }
+
+        if (state.phase === 'intro_tear' && state.phaseTime <= 0.34) {
+          const flashA = Math.sin(Math.min(1, state.phaseTime / 0.28) * Math.PI) * 0.72;
+          ctx.save();
+          ctx.translate(state.boardX, state.boardY);
+          ctx.strokeStyle = `rgba(255, 252, 245, ${flashA.toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          for (const crack of state.cracks) {
+            ctx.beginPath();
+            ctx.moveTo(crack.pts[0].x, crack.pts[0].y);
+            for (let i = 1; i < crack.pts.length; i++) ctx.lineTo(crack.pts[i].x, crack.pts[i].y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        drawSnapFlashes(ctx, dt);
+      } else {
+        drawCompletionEffects(ctx);
+      }
+
+      ctx.restore();
+      rafId = requestAnimationFrame(tick);
+    }
+
+    // ==================== Bind UI Controls ====================
+    ui.btnUpload.addEventListener('click', () => ui.fileInput.click());
+    ui.btnNewPhoto.addEventListener('click', () => ui.fileInput.click());
+    ui.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleUploadedFile(file);
+      e.target.value = '';
+    });
+
+    ui.btnSamples.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ui.samplePopover.classList.toggle('open');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!ui.samplePopover.contains(e.target) && !ui.btnSamples.contains(e.target)) {
+        ui.samplePopover.classList.remove('open');
+      }
+    });
+
+    document.querySelectorAll('.sample-card').forEach(card => {
+      card.addEventListener('click', () => {
+        const key = card.dataset.sample;
+        const item = SAMPLE_IMAGES[key];
+        if (!item) return;
+        state.currentSampleKey = key;
+        document.querySelectorAll('.sample-card').forEach(el => el.classList.toggle('active', el === card));
+        ui.samplePopover.classList.remove('open');
+        loadImageFromSrc(item.src, item.name);
+      });
+    });
+
+    ui.btnGhost.addEventListener('click', () => {
+      state.showGhost = !state.showGhost;
+      if (state.showGhost) state.usedGhostAtAll = true;
+      ui.btnGhost.classList.toggle('active', state.showGhost);
+      showToast(state.showGhost ? '已开启原图底纹参考' : '已关闭原图底纹（纯盲拼）');
+    });
+
+    ui.btnTidy.addEventListener('click', tidyLoosePieces);
+
+    ui.btnRotateMode.addEventListener('click', () => {
+      state.rotateMode = !state.rotateMode;
+      ui.btnRotateMode.classList.toggle('active', state.rotateMode);
+      showToast(state.rotateMode ? '旋转难度已开启：轻点/右键或按 R 旋转碎片' : '旋转难度已关闭：碎片自动摆正');
+      buildPuzzle(true);
+    });
+
+    ui.btnSound.addEventListener('click', () => {
+      audio.enabled = !audio.enabled;
+      ui.btnSound.classList.toggle('active', audio.enabled);
+      ui.iconSoundOn.style.display = audio.enabled ? '' : 'none';
+      ui.iconSoundOff.style.display = audio.enabled ? 'none' : '';
+      showToast(audio.enabled ? '已开启拟真纸张音效' : '已静音');
+    });
+
+    ui.btnTheme.addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      ui.iconThemeSun.style.display = state.theme === 'dark' ? '' : 'none';
+      ui.iconThemeMoon.style.display = state.theme === 'dark' ? 'none' : '';
+    });
+
+    function setTearMode(mode) {
+      if (state.tearMode === mode) return;
+      state.tearMode = mode;
+      ui.modeBsp.classList.toggle('active', mode === 'bsp');
+      ui.modeVoronoi.classList.toggle('active', mode === 'voronoi');
+      buildPuzzle(true);
+    }
+
+    ui.modeBsp.addEventListener('click', () => setTearMode('bsp'));
+    ui.modeVoronoi.addEventListener('click', () => setTearMode('voronoi'));
+
+    function syncPresetHighlight(val) {
+      document.querySelectorAll('.preset-chip').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.count) === Number(val));
+      });
+    }
+
+    document.querySelectorAll('.preset-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.count);
+        state.targetPieces = val;
+        ui.pieceSlider.value = String(val);
+        ui.pieceCountLabel.textContent = String(val);
+        syncPresetHighlight(val);
+        buildPuzzle(true);
+      });
+    });
+
+    ui.pieceSlider.addEventListener('input', (e) => {
+      const val = Number(e.target.value);
+      ui.pieceCountLabel.textContent = String(val);
+      syncPresetHighlight(val);
+    });
+
+    ui.pieceSlider.addEventListener('change', (e) => {
+      state.targetPieces = Number(e.target.value);
+      buildPuzzle(true);
+    });
+
+    ui.btnRetear.addEventListener('click', () => {
+      audio.init();
+      buildPuzzle(true);
+    });
+
+    // Settlement & Admire Controls
+    ui.btnHideSheet.addEventListener('click', () => {
+      state.admireMode = true;
+      ui.settlementSheet.classList.remove('visible');
+      ui.admireBar.classList.add('visible');
+    });
+
+    ui.btnShowSheet.addEventListener('click', () => {
+      state.admireMode = false;
+      ui.admireBar.classList.remove('visible');
+      ui.settlementSheet.classList.add('visible');
+    });
+
+    ui.btnDownload.addEventListener('click', downloadRestoredPhoto);
+    ui.btnAdmireDownload.addEventListener('click', downloadRestoredPhoto);
+    ui.btnReplay.addEventListener('click', () => buildPuzzle(true));
+    ui.btnAdmireReplay.addEventListener('click', () => buildPuzzle(true));
+
+    // ==================== Host Integration (postMessage) ====================
+    window.addEventListener('message', (e) => {
+      if (e.origin !== window.location.origin && window.location.origin !== 'null') return;
+      const data = e.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'puzzle-load-image' && data.src) {
+        state.currentSampleKey = null;
+        document.querySelectorAll('.sample-card').forEach(el => el.classList.remove('active'));
+        if (ui.samplePopover) ui.samplePopover.classList.remove('open');
+        resizeCanvas();
+        loadImageFromSrc(data.src, data.label || '相册照片');
+      } else if (data.type === 'puzzle-resize') {
+        resizeCanvas();
+        if (state.sourceImage && (state.imgW < 40 || state.imgH < 40 || state.pieces.length === 0)) {
+          buildPuzzle(true);
+        }
+      }
+    });
+
+    // ==================== Boot ====================
+    window.addEventListener('resize', resizeCanvas);
+
+    window.addEventListener('load', () => {
+      const thumbCoast = document.getElementById('thumb-coast');
+      const thumbKyoto = document.getElementById('thumb-kyoto');
+      if (thumbCoast) thumbCoast.src = SAMPLE_IMAGES.coast.src;
+      if (thumbKyoto) thumbKyoto.src = SAMPLE_IMAGES.kyoto.src;
+      resizeCanvas();
+
+      let pendingImg = null;
+      try {
+        if (window.parent && window.parent !== window && window.parent.__pendingPuzzleImage) {
+          pendingImg = window.parent.__pendingPuzzleImage;
+          window.parent.__pendingPuzzleImage = null;
+        }
+      } catch (_) {}
+
+      if (pendingImg && pendingImg.src) {
+        state.currentSampleKey = null;
+        document.querySelectorAll('.sample-card').forEach(el => el.classList.remove('active'));
+        loadImageFromSrc(pendingImg.src, pendingImg.label || '相册照片');
+      } else {
+        loadImageFromSrc(SAMPLE_IMAGES.coast.src);
+        showToast('可直接拖入或点击上传任意照片，拖动不规则碎纸拼合复原', 4600);
+      }
+
+      if (rafId) cancelAnimationFrame(rafId);
+      lastFrameTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'puzzle-ready' }, '*');
+        }
+      } catch (_) {}
+    });
+  })();
+  </script>
+</body>
+</html>
